@@ -13,7 +13,7 @@ const server = createRendezvousServer({
   buildVersion: "test-build",
   reconnectGraceMs: 100,
   roomTtlMs: 60_000,
-  maxPeersPerRoom: 8,
+  maxPeersPerRoom: 2,
   rateLimitMessages: 100,
 });
 
@@ -329,4 +329,102 @@ test("only host can close the room", async () => {
 
   assert.equal((await hostClosed).type, "room.closed");
   assert.equal((await guestClosed).type, "room.closed");
+});
+
+
+test("relays rtc.offer and ice candidates only to the target peer", async () => {
+  const host = await connect();
+  const guest = await connect();
+
+  send(host, "msg_create_rtc1", "room.create", {});
+  const created = await nextMessage(host);
+  assert.equal(created.type, "room.created");
+  if (created.type !== "room.created") return;
+
+  const hostSawJoin = nextMessage(host);
+  send(guest, "msg_join_rtc001", "room.join", { roomId: created.payload.roomId });
+  const joined = await nextMessage(guest);
+  await hostSawJoin;
+  assert.equal(joined.type, "room.joined");
+  if (joined.type !== "room.joined") return;
+
+  send(host, "msg_offer_rtc01", "rtc.offer", {
+    roomId: created.payload.roomId,
+    targetPeerId: joined.payload.peerId,
+    sdp: "v=0\r\ns=YourVoice\r\n",
+  });
+
+  const offer = await nextMessage(guest);
+  assert.equal(offer.type, "rtc.offer");
+  if (offer.type === "rtc.offer") {
+    assert.equal(offer.payload.fromPeerId, created.payload.peerId);
+    assert.equal(offer.payload.sdp, "v=0\r\ns=YourVoice\r\n");
+  }
+
+  send(guest, "msg_ice_rtc001", "ice.candidate", {
+    roomId: created.payload.roomId,
+    targetPeerId: created.payload.peerId,
+    candidate: null,
+  });
+
+  const ice = await nextMessage(host);
+  assert.equal(ice.type, "ice.candidate");
+  if (ice.type === "ice.candidate") {
+    assert.equal(ice.payload.fromPeerId, joined.payload.peerId);
+    assert.equal(ice.payload.candidate, null);
+  }
+
+  host.close();
+  guest.close();
+});
+
+test("rejects RTC signaling to a peer outside the room", async () => {
+  const host = await connect();
+
+  send(host, "msg_create_rtcb", "room.create", {});
+  const created = await nextMessage(host);
+  assert.equal(created.type, "room.created");
+  if (created.type !== "room.created") return;
+
+  send(host, "msg_offer_badpeer", "rtc.offer", {
+    roomId: created.payload.roomId,
+    targetPeerId: "abcdefghijklmnop",
+    sdp: "v=0\r\n",
+  });
+
+  const error = await nextMessage(host);
+  assert.equal(error.type, "error");
+  if (error.type === "error") {
+    assert.equal(error.payload.code, "peer_not_found");
+  }
+
+  host.close();
+});
+
+
+test("Milestone 1B rooms reject a third peer", async () => {
+  const host = await connect();
+  const guest = await connect();
+  const third = await connect();
+
+  send(host, "msg_create_two01", "room.create", {});
+  const created = await nextMessage(host);
+  assert.equal(created.type, "room.created");
+  if (created.type !== "room.created") return;
+
+  const hostSawJoin = nextMessage(host);
+  send(guest, "msg_join_two001", "room.join", { roomId: created.payload.roomId });
+  assert.equal((await nextMessage(guest)).type, "room.joined");
+  await hostSawJoin;
+
+  send(third, "msg_join_third1", "room.join", { roomId: created.payload.roomId });
+  const rejected = await nextMessage(third);
+  assert.equal(rejected.type, "error");
+  if (rejected.type === "error") {
+    assert.equal(rejected.payload.code, "room_full");
+  }
+
+  host.close();
+  guest.close();
+  third.close();
 });

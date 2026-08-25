@@ -1,53 +1,42 @@
 # YourVoice
 
-Minimal private voice chat: start, share, talk, close.
+Minimal private voice chat: **start → share → talk → close**.
 
-YourVoice vNext is being rebuilt around four product properties:
+YourVoice vNext is direct-first, ephemeral, account-optional and designed so YourVoice infrastructure never needs enough key material to decrypt E2EE media.
 
-- **ephemeral by default** — rooms exist only for the session;
-- **direct-first** — media should prefer direct WebRTC paths, including IPv6;
-- **no account required by default**;
-- **end-to-end encrypted media** — the server must never possess enough material to decrypt room media.
-
-The project is intentionally not a Discord/Slack/Teams replacement. Permanent communities, workspaces, social feeds, bots, persistent room history and complex enterprise RBAC are outside the vNext scope unless explicitly introduced later.
+The project is intentionally not a Discord/Slack/Teams replacement.
 
 ## Current milestone
 
-**Milestone 1A — ephemeral rendezvous and signaling control plane**
+**Milestone 1B — WebRTC P2P voice spike (hotfix 1B.1 applied)**
 
 Implemented:
 
-- HTTP `/health` and `/version`;
-- protocol version `0.2.0`;
-- WebSocket control channel at `/ws`;
-- ephemeral room creation and join;
-- random room/peer identifiers;
-- connection-bound membership;
-- short-lived session token for WebSocket resume;
-- reconnect grace period;
-- host-authorized room close;
-- participant leave notifications;
-- fixed room TTL and in-memory state only;
-- payload limit and per-connection message rate limit;
-- duplicate `messageId` rejection;
-- strict runtime validation of signaling envelopes;
-- IPv4/IPv6-capable bind (`HOST=::` by default);
-- unit and integration tests.
+- browser client at `http://localhost:5173`;
+- ephemeral room create/join over WebSocket;
+- signaling protocol `0.3.0`;
+- targeted `rtc.offer`, `rtc.answer` and `ice.candidate` relay;
+- WebRTC 1:1 P2P audio;
+- mute and hold-to-talk;
+- local selected-candidate-pair diagnostics;
+- IPv4/IPv6 family, candidate type, protocol and RTT display;
+- signaling resume with bounded backoff;
+- host-side ICE restart on media-path failure;
+- two-participant room limit for this milestone;
+- Docker healthcheck and retry-based smoke test;
+- strict signaling payload validation and no SDP/candidate logging.
 
 Not implemented yet:
 
-- browser UI;
-- WebRTC offer/answer/ICE relay events;
-- microphone/audio;
-- P2P media;
-- STUN diagnostics;
 - application-layer media E2EE;
-- cryptographic invite proof;
-- identity/fingerprint verification;
-- SFU;
+- cryptographic invite proof / fragment secret;
+- project-operated STUN;
+- robust cross-network connectivity;
+- authenticated identity/fingerprints;
+- multiparty SFU;
 - TURN/YourVoice Relay.
 
-The current room ID is an unguessable rendezvous identifier, but it is **not the final invitation authentication mechanism**. The vNext invite flow will add a fragment secret and authenticated proof without turning that secret into a permanent media key.
+**Security status:** WebRTC DTLS-SRTP protects transport, but Milestone 1B must **not** be presented as YourVoice E2EE. Application-layer E2EE arrives in a later milestone.
 
 ## Development
 
@@ -55,64 +44,60 @@ Requirements:
 
 - Node.js 22+
 - npm 10+
-- Docker with Compose (for container validation)
-
-Install:
+- Docker with Compose
 
 ```sh
 npm ci
-```
-
-Validate:
-
-```sh
 npm run typecheck
 npm test
 npm run build
 ```
 
-Run locally:
+Run services locally in separate terminals:
 
 ```sh
 npm run dev:rendezvous
+npm run dev:web
 ```
 
-Health:
+Open:
 
-```sh
-curl http://localhost:8080/health
-```
-
-Version:
-
-```sh
-curl http://localhost:8080/version
+```text
+http://localhost:5173
 ```
 
 Docker:
 
 ```sh
-docker compose up --build
+docker compose up --build -d
+npm run smoke
+docker compose down
 ```
+
+## Manual validation
+
+See `docs/TESTING.md` and `docs/MILESTONE_1B.md`.
+
+Milestone 1B acceptance includes a real same-machine two-browser audio call. LAN testing is useful for ICE/path validation, but microphone capture on another PC requires a secure context (HTTPS) in normal browsers; plain `http://LAN_IP:5173` is not the supported secure-context path.
 
 ## Repository layout
 
 ```text
 apps/
-  web/             Browser client (next milestone)
+  web/             Browser P2P voice client
   rendezvous/      Ephemeral control plane
-  host/            Future local runtime / multiparty host work
+  host/            Future multiparty host work
 
 packages/
-  protocol/        Signaling protocol types and validation
-  rtc/             WebRTC engine (next milestone)
-  connectivity/    ICE/network diagnostics (next milestone)
-  crypto/          Media E2EE/key protocol (later milestone)
-  identity/        Device identity/fingerprints (later milestone)
+  protocol/        Versioned signaling schema/types
+  rtc/             Reserved for RTC engine extraction
+  connectivity/    Reserved for connectivity engine extraction
+  crypto/          Future media E2EE/key protocol
+  identity/        Future device identity/fingerprints
   shared/
 
 workers/
-  e2ee-transform/  Future WebRTC Encoded Transform worker
+  e2ee-transform/  Future encoded-frame E2EE worker
 
 tests/
   e2e/
@@ -120,24 +105,17 @@ tests/
   crypto/
   adversarial/
   load/
-
-docs/
-  ARCHITECTURE.md
-  PROTOCOL.md
-  SECURITY.md
-  TESTING.md
 ```
 
-## Privacy boundary
+See `docs/ARCHITECTURE.md`, `docs/PROTOCOL.md`, `docs/SECURITY.md`, `docs/TESTING.md` and `docs/MILESTONE_1B.md`.
 
-The rendezvous service is control-plane infrastructure. It must not receive:
 
-- media keys;
-- private identity keys;
-- invite fragment secrets;
-- audio/media frames;
-- recordings or transcripts.
+## Troubleshooting
 
-The current milestone stores only ephemeral room membership and resume credentials in memory.
+### `Invalid room.join payload`
 
-See `docs/ARCHITECTURE.md`, `docs/PROTOCOL.md`, `docs/SECURITY.md` and `docs/TESTING.md`.
+The join field accepts either the raw Room ID or the full invite URL. Current builds extract the `room` query parameter locally before signaling. If an older build sends the whole URL as `roomId`, the rendezvous will reject it by design.
+
+### CSP warning about `ws://[::1]:8080`
+
+Current development builds no longer emit that Chromium-invalid CSP source token. The rendezvous itself continues to bind dual-stack on `::`; local browser development uses `localhost` or `127.0.0.1` for the signaling WebSocket.

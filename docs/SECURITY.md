@@ -97,3 +97,19 @@ Milestone 1A is not production-ready because:
 - no media E2EE exists yet.
 
 These limitations must not be hidden behind a "secure" UI state.
+
+
+## Milestone 1B media status
+
+WebRTC DTLS-SRTP is transport protection. Milestone 1B does not yet provide the additional encoded-frame E2EE required by the YourVoice trust invariant against future SFU/server infrastructure.
+
+The UI must therefore say that application E2EE is not yet implemented.
+
+RTC signaling rules:
+
+- SDP and ICE candidates are validated and size-limited before relay;
+- signaling is routed only between connected peers in the same ephemeral room;
+- SDP/candidate contents are not logged;
+- raw selected IP addresses are not displayed in the default diagnostics;
+- no default third-party STUN service is silently contacted;
+- signaling is still an untrusted party in the threat model and can interfere with negotiation until authenticated keying is implemented.

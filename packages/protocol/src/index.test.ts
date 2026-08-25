@@ -1,20 +1,50 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  PROTOCOL_VERSION,
-  parseClientMessage,
-} from "./index.js";
+import { PROTOCOL_VERSION, parseClientMessage } from "./index.js";
+
+const roomId = "abcdefghijklmnopqrstuvwx";
+const peerId = "abcdefghijklmnop";
 
 test("accepts a valid room.create envelope", () => {
-  const result = parseClientMessage({
+  assert.equal(parseClientMessage({
     protocolVersion: PROTOCOL_VERSION,
     messageId: "msg_create_001",
     type: "room.create",
     payload: {},
-  });
+  }).ok, true);
+});
 
-  assert.equal(result.ok, true);
+test("accepts rtc.offer and ice end-of-candidates", () => {
+  assert.equal(parseClientMessage({
+    protocolVersion: PROTOCOL_VERSION,
+    messageId: "msg_offer_0001",
+    type: "rtc.offer",
+    payload: { roomId, targetPeerId: peerId, sdp: "v=0\r\n" },
+  }).ok, true);
+
+  assert.equal(parseClientMessage({
+    protocolVersion: PROTOCOL_VERSION,
+    messageId: "msg_ice_end01",
+    type: "ice.candidate",
+    payload: { roomId, targetPeerId: peerId, candidate: null },
+  }).ok, true);
+});
+
+test("rejects oversized SDP and malformed ICE candidates", () => {
+  assert.equal(parseClientMessage({
+    protocolVersion: PROTOCOL_VERSION,
+    messageId: "msg_offer_bad1",
+    type: "rtc.offer",
+    payload: { roomId, targetPeerId: peerId, sdp: "x".repeat(12_001) },
+  }).ok, false);
+
+  assert.equal(parseClientMessage({
+    protocolVersion: PROTOCOL_VERSION,
+    messageId: "msg_ice_bad001",
+    type: "ice.candidate",
+    payload: { roomId, targetPeerId: peerId, candidate: { candidate: 42 } },
+  }).ok, false);
 });
 
 test("rejects unsupported protocol versions", () => {
@@ -33,23 +63,19 @@ test("rejects unsupported protocol versions", () => {
 });
 
 test("rejects unknown payload fields", () => {
-  const result = parseClientMessage({
+  assert.equal(parseClientMessage({
     protocolVersion: PROTOCOL_VERSION,
     messageId: "msg_create_001",
     type: "room.create",
     payload: { unexpected: true },
-  });
-
-  assert.equal(result.ok, false);
+  }).ok, false);
 });
 
 test("rejects malformed room identifiers", () => {
-  const result = parseClientMessage({
+  assert.equal(parseClientMessage({
     protocolVersion: PROTOCOL_VERSION,
     messageId: "msg_join_001",
     type: "room.join",
     payload: { roomId: "short" },
-  });
-
-  assert.equal(result.ok, false);
+  }).ok, false);
 });

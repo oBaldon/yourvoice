@@ -41,9 +41,9 @@ export function loadConfig(
     roomTtlMs: parseInteger("ROOM_TTL_MS", env.ROOM_TTL_MS, 30 * 60_000, 60_000, 24 * 60 * 60_000),
     reconnectGraceMs: parseInteger("RECONNECT_GRACE_MS", env.RECONNECT_GRACE_MS, 15_000, 1_000, 5 * 60_000),
     maxRooms: parseInteger("MAX_ROOMS", env.MAX_ROOMS, 1_000, 1, 100_000),
-    maxPeersPerRoom: parseInteger("MAX_PEERS_PER_ROOM", env.MAX_PEERS_PER_ROOM, 8, 2, 32),
+    maxPeersPerRoom: parseInteger("MAX_PEERS_PER_ROOM", env.MAX_PEERS_PER_ROOM, 2, 2, 32),
     maxWsPayloadBytes: parseInteger("MAX_WS_PAYLOAD_BYTES", env.MAX_WS_PAYLOAD_BYTES, 16_384, 1_024, 1_048_576),
-    rateLimitMessages: parseInteger("RATE_LIMIT_MESSAGES", env.RATE_LIMIT_MESSAGES, 30, 1, 10_000),
+    rateLimitMessages: parseInteger("RATE_LIMIT_MESSAGES", env.RATE_LIMIT_MESSAGES, 120, 1, 10_000),
     rateLimitWindowMs: parseInteger("RATE_LIMIT_WINDOW_MS", env.RATE_LIMIT_WINDOW_MS, 10_000, 1_000, 60_000),
   };
 }

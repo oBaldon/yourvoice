@@ -1,113 +1,41 @@
-# YourVoice Signaling Protocol v0.2.0
+# YourVoice Signaling Protocol v0.3.0
 
 Status: **experimental / not frozen**
 
 Transport: WebSocket `/ws`
 
-All client messages use a small versioned envelope:
+Every client message contains:
 
 ```json
 {
-  "protocolVersion": "0.2.0",
+  "protocolVersion": "0.3.0",
   "messageId": "msg_example_001",
   "type": "room.create",
   "payload": {}
 }
 ```
 
-## Envelope rules
+## Core rules
 
-- `protocolVersion` is mandatory.
-- `messageId` is mandatory and must contain 8–128 URL-safe characters.
-- unknown top-level fields are rejected;
-- unknown payload fields are rejected;
-- a `messageId` cannot be reused on the same WebSocket connection;
-- messages larger than the configured WebSocket payload limit are rejected at the transport layer;
-- unsupported protocol versions fail explicitly; there is no silent downgrade.
+- `protocolVersion` and `messageId` are mandatory;
+- unknown top-level/payload fields are rejected;
+- duplicate `messageId` values on one socket are rejected;
+- unsupported protocol versions fail explicitly;
+- normal logs must not contain SDP, ICE candidate bodies, resume tokens or future invite secrets;
+- room membership is required before RTC signaling;
+- RTC messages are routed only to a specified connected peer in the same room.
 
-## Client events
+## Room events
 
-### `room.create`
+Client:
 
-Creates an ephemeral room and binds the WebSocket to the host peer.
+- `room.create`
+- `room.join`
+- `room.resume`
+- `peer.leave`
+- `room.close`
 
-Payload:
-
-```json
-{}
-```
-
-Optional field:
-
-```json
-{
-  "clientLabel": "local-debug-label"
-}
-```
-
-`clientLabel` is limited to 64 characters and is not persisted in the current implementation.
-
-Response: `room.created`.
-
-### `room.join`
-
-Joins an existing room.
-
-```json
-{
-  "roomId": "{{ROOM_ID}}"
-}
-```
-
-Response: `room.joined`.
-
-Other connected members receive `peer.joined`.
-
-**Security note:** Milestone 1A uses the random room ID as rendezvous possession only. It does not yet implement the final fragment-secret invitation proof.
-
-### `room.resume`
-
-Rebinds a temporarily disconnected peer during the reconnect grace period.
-
-```json
-{
-  "roomId": "{{ROOM_ID}}",
-  "peerId": "{{PEER_ID}}",
-  "sessionToken": "{{SESSION_TOKEN}}"
-}
-```
-
-Response: `room.resumed`.
-
-The session token is a short-lived control-plane resume credential, not E2EE key material.
-
-### `peer.leave`
-
-Gracefully removes the current connection's peer from its room.
-
-```json
-{
-  "roomId": "{{ROOM_ID}}"
-}
-```
-
-Response: `ack`.
-
-Other members receive `peer.left`.
-
-### `room.close`
-
-Closes the room. Only the host peer can perform this action.
-
-```json
-{
-  "roomId": "{{ROOM_ID}}"
-}
-```
-
-All connected members receive `room.closed`, then their control sockets are closed.
-
-## Server events
+Server:
 
 - `room.created`
 - `room.joined`
@@ -115,14 +43,75 @@ All connected members receive `room.closed`, then their control sockets are clos
 - `peer.joined`
 - `peer.left`
 - `room.closed`
-- `ack`
-- `error`
 
-Server-generated messages also include `protocolVersion` and `messageId`.
+The current random room ID is rendezvous possession only. It is not the final cryptographic invite proof.
 
-## Stable error codes
 
-Current codes:
+The browser invite URL is a UI/bootstrap representation only. Before sending `room.join`, the browser extracts the `room` query parameter and sends only the validated room ID. A full URL is intentionally rejected by the rendezvous schema.
+
+## RTC negotiation
+
+### `rtc.offer`
+
+Client → rendezvous:
+
+```json
+{
+  "roomId": "{{ROOM_ID}}",
+  "targetPeerId": "{{PEER_ID}}",
+  "sdp": "{{SDP}}"
+}
+```
+
+Rendezvous → target:
+
+```json
+{
+  "roomId": "{{ROOM_ID}}",
+  "fromPeerId": "{{PEER_ID}}",
+  "sdp": "{{SDP}}"
+}
+```
+
+### `rtc.answer`
+
+Same routing shape as `rtc.offer`.
+
+### `ice.candidate`
+
+Client → rendezvous:
+
+```json
+{
+  "roomId": "{{ROOM_ID}}",
+  "targetPeerId": "{{PEER_ID}}",
+  "candidate": {
+    "candidate": "{{ICE_CANDIDATE}}",
+    "sdpMid": "0",
+    "sdpMLineIndex": 0,
+    "usernameFragment": "{{UFRAG}}"
+  }
+}
+```
+
+`candidate: null` represents end-of-candidates.
+
+The server relays candidates but must not log candidate contents. ICE candidates may expose network metadata; E2EE does not hide that metadata.
+
+## Limits
+
+Default Milestone 1B limits:
+
+- room TTL: 30 minutes;
+- reconnect grace: 15 seconds;
+- max rooms/process: 1,000;
+- max peers/room: **2**;
+- WebSocket payload: 16 KiB;
+- signaling rate: 120 messages / 10 seconds / connection.
+
+SDP is additionally capped by protocol validation. ICE candidate strings are capped independently.
+
+## Error codes
 
 - `invalid_message`
 - `unsupported_protocol`
@@ -132,33 +121,12 @@ Current codes:
 - `invalid_state`
 - `room_not_found`
 - `room_full`
+- `peer_not_found`
 - `capacity_exceeded`
 - `resume_rejected`
 - `forbidden`
 - `internal_error`
 
-No error response should include secrets, raw credentials or internal stack traces.
+## Security boundary
 
-## Limits
-
-Defaults:
-
-- room TTL: 30 minutes;
-- reconnect grace: 15 seconds;
-- maximum rooms/process: 1,000;
-- maximum peers/room: 8;
-- WebSocket payload: 16 KiB;
-- rate limit: 30 messages / 10 seconds / connection.
-
-These are operational defaults, not protocol constants.
-
-## Next protocol milestone
-
-Milestone 1B will add the minimum P2P negotiation events needed for:
-
-- `rtc.offer`
-- `rtc.answer`
-- `ice.candidate`
-- end-of-candidates
-
-Those messages will remain control-plane only. Media will not traverse the rendezvous service.
+SDP and ICE signaling are **not authenticated end-to-end** in this milestone. A malicious signaling server can interfere with negotiation. Future authenticated keying/fingerprint verification addresses identity/MITM for E2EE; transport negotiation itself must therefore not be treated as a trust anchor.

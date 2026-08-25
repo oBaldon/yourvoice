@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>YourVoice vNext</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <strong>YourVoice</strong>
+      <span id="security"></span>
+    </header>
+
+    <section class="card">
+      <h1>Private voice, for now.</h1>
+      <p class="muted">Milestone 1B P2P spike. No account. No SFU. No application-layer E2EE yet.</p>
+
+      <div class="actions">
+        <button id="create">Create room</button>
+        <div class="join">
+          <input id="room" autocomplete="off" spellcheck="false" placeholder="Room ID or invite link">
+          <button id="join">Join</button>
+        </div>
+      </div>
+
+      <label>Invite link</label>
+      <div class="join">
+        <input id="invite" readonly>
+        <button id="copy">Copy</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="status-row">
+        <span>Status</span>
+        <strong id="status">Ready</strong>
+      </div>
+      <div class="status-row">
+        <span>Selected path</span>
+        <strong id="path">No selected path</strong>
+      </div>
+
+      <div class="controls">
+        <button id="mute">Mute</button>
+        <button id="ptt" title="Hold to transmit. Double-click to return to open mic.">Hold PTT</button>
+        <button id="close" class="secondary">Close</button>
+      </div>
+
+      <details>
+        <summary>Advanced</summary>
+        <pre id="advanced"></pre>
+      </details>
+    </section>
+
+    <audio id="remote-audio" autoplay></audio>
+  </main>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

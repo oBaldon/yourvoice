@@ -41,9 +41,9 @@ const DEFAULTS = {
   roomTtlMs: 30 * 60_000,
   reconnectGraceMs: 15_000,
   maxRooms: 1_000,
-  maxPeersPerRoom: 8,
+  maxPeersPerRoom: 2,
   maxWsPayloadBytes: 16_384,
-  rateLimitMessages: 30,
+  rateLimitMessages: 120,
   rateLimitWindowMs: 10_000,
 } as const;
 
@@ -490,6 +490,125 @@ export function createRendezvousServer(
                   sessionToken: peer.sessionToken,
                   expiresAt: new Date(room.expiresAt).toISOString(),
                   peers: peerDescriptors(room),
+                },
+              });
+              return;
+            }
+
+            case "rtc.offer":
+            case "rtc.answer": {
+              if (
+                boundPeer === null ||
+                boundPeer.roomId !== parsed.message.payload.roomId
+              ) {
+                sendError(
+                  websocket,
+                  "forbidden",
+                  "Connection is not a member of this room",
+                  requestMessageId,
+                );
+                return;
+              }
+
+              const room = roomStore.getRoom(boundPeer.roomId);
+              const targetPeer = room?.peers.get(parsed.message.payload.targetPeerId);
+
+              if (
+                room === undefined ||
+                targetPeer === undefined ||
+                !targetPeer.connected ||
+                parsed.message.payload.targetPeerId === boundPeer.peerId
+              ) {
+                sendError(
+                  websocket,
+                  "peer_not_found",
+                  "Target peer is not connected to this room",
+                  requestMessageId,
+                );
+                return;
+              }
+
+              const targetSocket = sockets.get(
+                peerKey(room.roomId, parsed.message.payload.targetPeerId),
+              );
+
+              if (targetSocket === undefined) {
+                sendError(
+                  websocket,
+                  "peer_not_found",
+                  "Target peer is not connected to this room",
+                  requestMessageId,
+                );
+                return;
+              }
+
+              send(targetSocket, {
+                protocolVersion: PROTOCOL_VERSION,
+                messageId: nextServerMessageId(),
+                type: parsed.message.type,
+                payload: {
+                  roomId: room.roomId,
+                  fromPeerId: boundPeer.peerId,
+                  sdp: parsed.message.payload.sdp,
+                },
+              });
+              return;
+            }
+
+            case "ice.candidate": {
+              if (
+                boundPeer === null ||
+                boundPeer.roomId !== parsed.message.payload.roomId
+              ) {
+                sendError(
+                  websocket,
+                  "forbidden",
+                  "Connection is not a member of this room",
+                  requestMessageId,
+                );
+                return;
+              }
+
+              const room = roomStore.getRoom(boundPeer.roomId);
+              const targetPeer = room?.peers.get(parsed.message.payload.targetPeerId);
+
+              if (
+                room === undefined ||
+                targetPeer === undefined ||
+                !targetPeer.connected ||
+                parsed.message.payload.targetPeerId === boundPeer.peerId
+              ) {
+                sendError(
+                  websocket,
+                  "peer_not_found",
+                  "Target peer is not connected to this room",
+                  requestMessageId,
+                );
+                return;
+              }
+
+              const targetSocket = sockets.get(
+                peerKey(room.roomId, parsed.message.payload.targetPeerId),
+              );
+
+              if (targetSocket === undefined) {
+                sendError(
+                  websocket,
+                  "peer_not_found",
+                  "Target peer is not connected to this room",
+                  requestMessageId,
+                );
+                return;
+              }
+
+              send(targetSocket, {
+                protocolVersion: PROTOCOL_VERSION,
+                messageId: nextServerMessageId(),
+                type: "ice.candidate",
+                payload: {
+                  roomId: room.roomId,
+                  fromPeerId: boundPeer.peerId,
+                  candidate: parsed.message.payload.candidate,
                 },
               });
               return;

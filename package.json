@@ -12,7 +12,9 @@
     "build": "npm run build --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "dev:rendezvous": "npm run dev --workspace @yourvoice/rendezvous"
+    "dev:rendezvous": "npm run dev --workspace @yourvoice/rendezvous",
+    "dev:web": "npm run dev --workspace @yourvoice/web",
+    "smoke": "node tests/e2e/smoke.mjs"
   },
   "engines": {
     "node": ">=22"
