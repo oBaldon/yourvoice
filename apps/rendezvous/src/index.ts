@@ -1,11 +1,13 @@
+import { PROTOCOL_VERSION } from "@yourvoice/protocol";
+
 import { loadConfig } from "./config.js";
-import { createRendezvousServer } from "./server.js";
+import {
+  createRendezvousServer,
+  serverOptionsFromConfig,
+} from "./server.js";
 
 const config = loadConfig();
-
-const server = createRendezvousServer({
-  buildVersion: config.buildVersion,
-});
+const server = createRendezvousServer(serverOptionsFromConfig(config));
 
 server.listen(config.port, config.host, () => {
   console.log(
@@ -15,6 +17,7 @@ server.listen(config.port, config.host, () => {
       host: config.host,
       port: config.port,
       buildVersion: config.buildVersion,
+      protocolVersion: PROTOCOL_VERSION,
     }),
   );
 });

@@ -2,15 +2,48 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { AddressInfo } from "node:net";
 
-import { PROTOCOL_VERSION } from "@yourvoice/protocol";
+import {
+  PROTOCOL_VERSION,
+  type ServerMessage,
+} from "@yourvoice/protocol";
 
 import { createRendezvousServer } from "./server.js";
 
 const server = createRendezvousServer({
   buildVersion: "test-build",
+  reconnectGraceMs: 100,
+  roomTtlMs: 60_000,
+  maxPeersPerRoom: 8,
+  rateLimitMessages: 100,
 });
 
 let baseUrl = "";
+let wsUrl = "";
+
+interface WsMessageEvent {
+  readonly data: unknown;
+}
+
+interface WsClient {
+  send(data: string): void;
+  close(): void;
+  addEventListener(
+    type: "open" | "error",
+    listener: () => void,
+    options?: { readonly once?: boolean },
+  ): void;
+  addEventListener(
+    type: "message",
+    listener: (event: WsMessageEvent) => void,
+    options?: { readonly once?: boolean },
+  ): void;
+}
+
+const WebSocketConstructor = (
+  globalThis as unknown as {
+    readonly WebSocket: new (url: string) => WsClient;
+  }
+).WebSocket;
 
 before(async () => {
   await new Promise<void>((resolve, reject) => {
@@ -27,6 +60,7 @@ before(async () => {
       const port = (address as AddressInfo).port;
 
       baseUrl = `http://127.0.0.1:${port}`;
+      wsUrl = `ws://127.0.0.1:${port}/ws`;
 
       resolve();
     });
@@ -46,14 +80,62 @@ after(async () => {
   });
 });
 
+function connect(): Promise<WsClient> {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocketConstructor(wsUrl);
+
+    socket.addEventListener(
+      "open",
+      () => resolve(socket),
+      { once: true },
+    );
+
+    socket.addEventListener(
+      "error",
+      () => reject(new Error("WebSocket connection failed")),
+      { once: true },
+    );
+  });
+}
+
+function nextMessage(socket: WsClient): Promise<ServerMessage> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      reject(new Error("Timed out waiting for WebSocket message"));
+    }, 2_000);
+
+    socket.addEventListener(
+      "message",
+      (event) => {
+        clearTimeout(timeout);
+        resolve(JSON.parse(String(event.data)) as ServerMessage);
+      },
+      { once: true },
+    );
+  });
+}
+
+function send(
+  socket: WsClient,
+  messageId: string,
+  type: string,
+  payload: Record<string, unknown>,
+): void {
+  socket.send(
+    JSON.stringify({
+      protocolVersion: PROTOCOL_VERSION,
+      messageId,
+      type,
+      payload,
+    }),
+  );
+}
+
 test("GET /health returns healthy status", async () => {
   const response = await fetch(`${baseUrl}/health`);
 
   assert.equal(response.status, 200);
-  assert.equal(
-    response.headers.get("cache-control"),
-    "no-store",
-  );
+  assert.equal(response.headers.get("cache-control"), "no-store");
 
   assert.deepEqual(await response.json(), {
     status: "ok",
@@ -92,4 +174,159 @@ test("unsupported method returns 405", async () => {
   assert.deepEqual(await response.json(), {
     error: "method_not_allowed",
   });
+});
+
+test("host creates room and guest joins", async () => {
+  const host = await connect();
+  const guest = await connect();
+
+  send(host, "msg_create_001", "room.create", {});
+  const created = await nextMessage(host);
+
+  assert.equal(created.type, "room.created");
+
+  if (created.type !== "room.created") {
+    return;
+  }
+
+  const hostPeerId = created.payload.peerId;
+  const hostSawJoin = nextMessage(host);
+
+  send(
+    guest,
+    "msg_join_0001",
+    "room.join",
+    { roomId: created.payload.roomId },
+  );
+
+  const joined = await nextMessage(guest);
+  const peerJoined = await hostSawJoin;
+
+  assert.equal(joined.type, "room.joined");
+  assert.equal(peerJoined.type, "peer.joined");
+
+  if (joined.type === "room.joined") {
+    assert.equal(joined.payload.roomId, created.payload.roomId);
+    assert.equal(
+      joined.payload.peers.some((peer) => peer.peerId === hostPeerId),
+      true,
+    );
+  }
+
+  host.close();
+  guest.close();
+});
+
+test("duplicate messageId is rejected on the same connection", async () => {
+  const socket = await connect();
+
+  send(socket, "msg_duplicate_01", "room.create", {});
+  const created = await nextMessage(socket);
+  assert.equal(created.type, "room.created");
+
+  send(socket, "msg_duplicate_01", "room.create", {});
+  const duplicate = await nextMessage(socket);
+
+  assert.equal(duplicate.type, "error");
+
+  if (duplicate.type === "error") {
+    assert.equal(duplicate.payload.code, "duplicate_message");
+  }
+
+  socket.close();
+});
+
+test("disconnected peer can resume during grace period", async () => {
+  const firstSocket = await connect();
+
+  send(firstSocket, "msg_create_resume", "room.create", {});
+  const created = await nextMessage(firstSocket);
+
+  assert.equal(created.type, "room.created");
+
+  if (created.type !== "room.created") {
+    return;
+  }
+
+  const session = created.payload;
+  firstSocket.close();
+
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  const resumedSocket = await connect();
+
+  send(
+    resumedSocket,
+    "msg_resume_0001",
+    "room.resume",
+    {
+      roomId: session.roomId,
+      peerId: session.peerId,
+      sessionToken: session.sessionToken,
+    },
+  );
+
+  const resumed = await nextMessage(resumedSocket);
+
+  assert.equal(resumed.type, "room.resumed");
+
+  if (resumed.type === "room.resumed") {
+    assert.equal(resumed.payload.peerId, session.peerId);
+  }
+
+  resumedSocket.close();
+});
+
+test("only host can close the room", async () => {
+  const host = await connect();
+  const guest = await connect();
+
+  send(host, "msg_create_close", "room.create", {});
+  const created = await nextMessage(host);
+
+  assert.equal(created.type, "room.created");
+
+  if (created.type !== "room.created") {
+    return;
+  }
+
+  const hostJoinEvent = nextMessage(host);
+
+  send(
+    guest,
+    "msg_join_close1",
+    "room.join",
+    { roomId: created.payload.roomId },
+  );
+  const joined = await nextMessage(guest);
+  await hostJoinEvent;
+
+  assert.equal(joined.type, "room.joined");
+
+  send(
+    guest,
+    "msg_close_guest",
+    "room.close",
+    { roomId: created.payload.roomId },
+  );
+  const forbidden = await nextMessage(guest);
+
+  assert.equal(forbidden.type, "error");
+
+  if (forbidden.type === "error") {
+    assert.equal(forbidden.payload.code, "forbidden");
+  }
+
+  const hostClosed = nextMessage(host);
+  const guestClosed = nextMessage(guest);
+
+  send(
+    host,
+    "msg_close_host1",
+    "room.close",
+    { roomId: created.payload.roomId },
+  );
+
+  assert.equal((await hostClosed).type, "room.closed");
+  assert.equal((await guestClosed).type, "room.closed");
 });
