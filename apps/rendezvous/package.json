@@ -1,0 +1,16 @@
+{
+  "name": "@yourvoice/rendezvous",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build --workspace @yourvoice/protocol && tsx watch src/index.ts",
+    "build": "npm run build --workspace @yourvoice/protocol && tsc -p tsconfig.json",
+    "typecheck": "npm run build --workspace @yourvoice/protocol && tsc -p tsconfig.json --noEmit",
+    "test": "npm run build --workspace @yourvoice/protocol && tsx --test src/**/*.test.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@yourvoice/protocol": "*"
+  }
+}
