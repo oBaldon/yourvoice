@@ -5,6 +5,12 @@ import {
 } from "@yourvoice/protocol";
 
 import { parseRoomReference } from "./invite.js";
+import {
+  analyzeConnectivity,
+  networkStateLabel,
+  observeIceCandidate,
+  type CandidateObservation,
+} from "@yourvoice/connectivity";
 
 type Session = {
   roomId: string;
@@ -33,6 +39,7 @@ const closeButton = el<HTMLButtonElement>("close");
 const statusText = el<HTMLElement>("status");
 const securityText = el<HTMLElement>("security");
 const pathText = el<HTMLElement>("path");
+const networkText = el<HTMLElement>("network");
 const advancedText = el<HTMLElement>("advanced");
 const remoteAudio = el<HTMLAudioElement>("remote-audio");
 
@@ -50,6 +57,7 @@ let pttHeld = false;
 let statsTimer: number | null = null;
 let iceRestartInFlight = false;
 const pendingIce: Array<RTCIceCandidateInit | null> = [];
+const gatheredCandidates: CandidateObservation[] = [];
 
 function setState(state: UiState, detail?: string): void {
   statusText.textContent = detail ?? {
@@ -195,12 +203,35 @@ function applyTransmitState(): void {
   muteButton.textContent = muted ? "Unmute" : "Mute";
 }
 
-function rtcConfig(): RTCConfiguration {
-  // Milestone 1B deliberately has no default third-party STUN service.
-  // LAN/local tests work with host candidates. STUN is added in the
-  // connectivity milestone so privacy/cost/operational ownership are explicit.
+type RuntimeConfig = {
+  readonly stunUrls: readonly string[];
+};
+
+let runtimeConfigPromise: Promise<RuntimeConfig> | null = null;
+
+async function loadRuntimeConfig(): Promise<RuntimeConfig> {
+  runtimeConfigPromise ??= fetch("/runtime-config.json", {
+    cache: "no-store",
+    credentials: "same-origin",
+  }).then(async (response) => {
+    if (!response.ok) throw new Error("Unable to load runtime connectivity config");
+    const value: unknown = await response.json();
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      throw new Error("Invalid runtime connectivity config");
+    }
+    const stunUrls = (value as Record<string, unknown>).stunUrls;
+    if (!Array.isArray(stunUrls) || !stunUrls.every((url) => typeof url === "string" && url.startsWith("stun:"))) {
+      throw new Error("Invalid STUN configuration");
+    }
+    return { stunUrls };
+  });
+  return runtimeConfigPromise;
+}
+
+async function rtcConfig(): Promise<RTCConfiguration> {
+  const runtime = await loadRuntimeConfig();
   return {
-    iceServers: [],
+    iceServers: runtime.stunUrls.length === 0 ? [] : [{ urls: [...runtime.stunUrls] }],
     bundlePolicy: "max-bundle",
   };
 }
@@ -208,7 +239,7 @@ function rtcConfig(): RTCConfiguration {
 async function ensurePeerConnection(): Promise<RTCPeerConnection> {
   if (pc !== null) return pc;
   const stream = await ensureMicrophone();
-  const connection = new RTCPeerConnection(rtcConfig());
+  const connection = new RTCPeerConnection(await rtcConfig());
   pc = connection;
 
   for (const track of stream.getAudioTracks()) {
@@ -447,7 +478,9 @@ function closePeerConnection(): void {
   pendingIce.length = 0;
   remoteAudio.srcObject = null;
   pathText.textContent = "No selected path";
+  networkText.textContent = "Checking direct connection";
   advancedText.textContent = "";
+  gatheredCandidates.length = 0;
 }
 
 function resetRoom(reason: string): void {
@@ -508,49 +541,29 @@ function startStats(): void {
 async function updateStats(): Promise<void> {
   if (pc === null) return;
   const report = await pc.getStats();
+  const snapshot = analyzeConnectivity(report, pc.connectionState, gatheredCandidates);
 
-  let selectedPairId: string | undefined;
-  report.forEach((stat) => {
-    if (stat.type === "transport" && typeof stat.selectedCandidatePairId === "string") {
-      selectedPairId = stat.selectedCandidatePairId;
-    }
-  });
+  pathText.textContent = snapshot.pathLabel;
+  networkText.textContent = networkStateLabel(snapshot.state);
 
-  if (selectedPairId === undefined) return;
-  const pair = report.get(selectedPairId);
-  if (pair === undefined) return;
-
-  type CandidateStat = RTCStats & {
-    readonly address?: string;
-    readonly protocol?: string;
-    readonly candidateType?: string;
-  };
-
-  const local = report.get(pair.localCandidateId as string) as CandidateStat | undefined;
-  const remote = report.get(pair.remoteCandidateId as string) as CandidateStat | undefined;
-  const family = (candidate: CandidateStat | undefined): string => {
-    const address = candidate?.address;
-    if (typeof address !== "string") return "unknown";
-    if (address.includes(":")) return "IPv6";
-    if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(address)) return "IPv4";
-    return "masked/unknown";
-  };
-
-  const protocol = typeof local?.protocol === "string" ? local.protocol.toUpperCase() : "unknown";
-  const localType = typeof local?.candidateType === "string" ? local.candidateType : "unknown";
-  const remoteType = typeof remote?.candidateType === "string" ? remote.candidateType : "unknown";
-  pathText.textContent = `${family(local)} ${protocol} • ${localType} ↔ ${remoteType}`;
-
-  const rtt = typeof pair.currentRoundTripTime === "number"
-    ? `${Math.round(pair.currentRoundTripTime * 1000)} ms RTT`
-    : "RTT unavailable";
+  const gathered = snapshot.gathered.length === 0
+    ? "none observed"
+    : snapshot.gathered
+        .map((candidate) => `${candidate.family}/${candidate.type}/${candidate.protocol}`)
+        .join(", ");
 
   advancedText.textContent = [
     `ICE: ${pc.iceConnectionState}`,
     `Connection: ${pc.connectionState}`,
-    rtt,
-    `Local family: ${family(local)}`,
-    `Remote family: ${family(remote)}`,
+    `Network: ${networkStateLabel(snapshot.state)}`,
+    `Selected path: ${snapshot.pathLabel}`,
+    `RTT: ${snapshot.rttMs === undefined ? "unavailable" : `${snapshot.rttMs} ms`}`,
+    `Jitter: ${snapshot.jitterMs === undefined ? "unavailable" : `${snapshot.jitterMs} ms`}`,
+    `Packet loss: ${snapshot.packetLossPercent === undefined ? "unavailable" : `${snapshot.packetLossPercent}%`}`,
+    `Local family: ${snapshot.localFamily}`,
+    `Remote family: ${snapshot.remoteFamily}`,
+    `Gathered: ${gathered}`,
+    `Likely CGNAT signal: ${snapshot.likelyCgnat ? "yes (heuristic)" : "not observed"}`,
   ].join("\n");
 }
 
@@ -594,4 +607,5 @@ const initialRoom = parseRoomReference(location.href, location.href);
 if (initialRoom !== null) roomInput.value = initialRoom;
 
 securityText.textContent = "Application E2EE not yet implemented";
+networkText.textContent = "Checking direct connection";
 setState("idle");

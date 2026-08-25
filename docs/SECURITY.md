@@ -113,3 +113,12 @@ RTC signaling rules:
 - raw selected IP addresses are not displayed in the default diagnostics;
 - no default third-party STUN service is silently contacted;
 - signaling is still an untrusted party in the threat model and can interfere with negotiation until authenticated keying is implemented.
+
+
+## Milestone 2A connectivity configuration
+
+`STUN_URLS` is public runtime configuration, not a secret.
+
+The web server accepts only `stun:` URLs, rejects credentials and limits the number/length of entries. TURN credentials are not implemented in this milestone.
+
+Connectivity diagnostics remain local. The default UI does not render raw selected IP addresses and the rendezvous service must not start logging full ICE candidates or selected address/port pairs.

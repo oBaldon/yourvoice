@@ -8,7 +8,7 @@ The project is intentionally not a Discord/Slack/Teams replacement.
 
 ## Current milestone
 
-**Milestone 1B — WebRTC P2P voice spike (hotfix 1B.1 applied)**
+**Milestone 2A — Connectivity Engine**
 
 Implemented:
 
@@ -19,7 +19,10 @@ Implemented:
 - WebRTC 1:1 P2P audio;
 - mute and hold-to-talk;
 - local selected-candidate-pair diagnostics;
-- IPv4/IPv6 family, candidate type, protocol and RTT display;
+- IPv4/IPv6 family, candidate type and UDP/TCP display;
+- local RTT, jitter and packet-loss diagnostics;
+- configurable STUN endpoints with no third-party default;
+- user-facing direct/limited/unavailable network states;
 - signaling resume with bounded backoff;
 - host-side ICE restart on media-path failure;
 - two-participant room limit for this milestone;
@@ -30,8 +33,8 @@ Not implemented yet:
 
 - application-layer media E2EE;
 - cryptographic invite proof / fragment secret;
-- project-operated STUN;
-- robust cross-network connectivity;
+- project-operated production STUN deployment;
+- measured robust cross-network connectivity;
 - authenticated identity/fingerprints;
 - multiparty SFU;
 - TURN/YourVoice Relay.
@@ -107,7 +110,7 @@ tests/
   load/
 ```
 
-See `docs/ARCHITECTURE.md`, `docs/PROTOCOL.md`, `docs/SECURITY.md`, `docs/TESTING.md` and `docs/MILESTONE_1B.md`.
+See `docs/ARCHITECTURE.md`, `docs/CONNECTIVITY.md`, `docs/PROTOCOL.md`, `docs/SECURITY.md`, `docs/TESTING.md` and `docs/MILESTONE_2A.md`.
 
 
 ## Troubleshooting

@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "npm run build --workspace @yourvoice/protocol && tsc -p tsconfig.build.json && node scripts/copy.mjs",
-    "typecheck": "npm run build --workspace @yourvoice/protocol && tsc -p tsconfig.json --noEmit",
+    "build": "npm run build --workspace @yourvoice/protocol && npm run build --workspace @yourvoice/connectivity && tsc -p tsconfig.build.json && node scripts/copy.mjs",
+    "typecheck": "npm run build --workspace @yourvoice/protocol && npm run build --workspace @yourvoice/connectivity && tsc -p tsconfig.json --noEmit",
     "dev": "npm run build && node scripts/serve.mjs",
     "test": "npm run build && node --test scripts/*.test.mjs"
   },
   "dependencies": {
-    "@yourvoice/protocol": "*"
+    "@yourvoice/protocol": "*",
+    "@yourvoice/connectivity": "*"
   }
 }

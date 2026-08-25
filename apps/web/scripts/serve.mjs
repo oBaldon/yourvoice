@@ -3,9 +3,12 @@ import { stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 
+import { parseStunUrls } from "./runtime-config.mjs";
+
 const root = new URL("../dist/", import.meta.url).pathname;
 const port = Number(process.env.WEB_PORT ?? "5173");
 const host = process.env.WEB_HOST ?? "::";
+const stunUrls = parseStunUrls(process.env.STUN_URLS);
 
 const types = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -16,6 +19,19 @@ const types = new Map([
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", "http://localhost");
+  if (url.pathname === "/runtime-config.json") {
+    const payload = JSON.stringify({ stunUrls });
+    response.writeHead(200, {
+      "content-type": "application/json; charset=utf-8",
+      "content-length": Buffer.byteLength(payload),
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    });
+    response.end(payload);
+    return;
+  }
+
   const requested = url.pathname === "/" ? "/index.html" : url.pathname;
   const normalized = normalize(requested).replace(/^(\.\.[/\\])+/, "");
   const path = join(root, normalized);

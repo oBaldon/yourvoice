@@ -220,3 +220,89 @@ Before functional RTC testing, open Developer Tools and reload the web client.
 The browser must load both `/main.js` and `/protocol.js` successfully. Any
 `Failed to resolve module specifier` error is a release blocker because it
 means no UI event handlers are active.
+
+
+## Milestone 2A connectivity acceptance
+
+### Runtime configuration
+
+Default mode:
+
+```sh
+curl -fsS http://localhost:5173/runtime-config.json
+```
+
+Expected:
+
+```json
+{"stunUrls":[]}
+```
+
+With an explicitly trusted STUN server in `.env`:
+
+```env
+STUN_URLS=stun:{{YOUR_STUN_HOST}}:3478
+```
+
+recreate the web container:
+
+```sh
+docker compose up --build -d --force-recreate web
+curl -fsS http://localhost:5173/runtime-config.json
+```
+
+The response must contain only the configured public `stun:` URL.
+
+### Same-PC browser regression
+
+Repeat the Milestone 1B audio test. In **Advanced**, confirm:
+
+- Network state;
+- selected path;
+- RTT when available;
+- jitter after incoming audio is flowing;
+- packet loss when stats expose counters;
+- gathered candidate summary;
+- no raw IP address shown.
+
+### Two PCs on the same LAN
+
+Because microphone capture requires a secure context, do not disable browser security as the normal workflow.
+
+Until the local HTTPS milestone lands, use this primarily as a reachability/ICE diagnostic test or run a trusted HTTPS development setup you already control.
+
+When media capture is available, expected direct selected paths are normally `host ↔ host`, often UDP. Record whether IPv4 or IPv6 was selected.
+
+### Different networks
+
+Only run this after configuring a STUN endpoint you explicitly trust.
+
+Useful combinations:
+
+- home broadband ↔ mobile hotspot;
+- home broadband ↔ different ISP;
+- IPv4-only ↔ dual-stack;
+- dual-stack ↔ dual-stack.
+
+Record:
+
+- did ICE connect?;
+- selected address family;
+- selected candidate types;
+- UDP/TCP;
+- RTT/jitter/loss;
+- whether a likely-CGNAT signal appeared.
+
+A failure is valid data. Do not interpret STUN presence as a guarantee that a direct path must succeed.
+
+TURN/Relay is not available yet, so some NAT/CGNAT/restricted-network combinations are expected to fail.
+
+### Privacy check
+
+After connectivity testing:
+
+```sh
+docker compose logs rendezvous web
+```
+
+Do not accept logs containing full ICE candidates, SDP dumps, selected raw IP/port pairs, media keys or audio content.

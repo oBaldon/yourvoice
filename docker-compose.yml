@@ -39,6 +39,7 @@ services:
     environment:
       WEB_HOST: "::"
       WEB_PORT: "5173"
+      STUN_URLS: "${STUN_URLS:-}"
     ports:
       - "5173:5173"
     depends_on:

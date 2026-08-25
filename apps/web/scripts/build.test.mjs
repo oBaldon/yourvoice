@@ -4,13 +4,17 @@ import test from "node:test";
 
 const mainUrl = new URL("../dist/main.js", import.meta.url);
 const protocolUrl = new URL("../dist/protocol.js", import.meta.url);
+const connectivityUrl = new URL("../dist/connectivity.js", import.meta.url);
 
-test("browser build resolves workspace protocol import", async () => {
+test("browser build resolves YourVoice workspace imports", async () => {
   const main = await readFile(mainUrl, "utf8");
 
   assert.doesNotMatch(main, /@yourvoice\/protocol/);
+  assert.doesNotMatch(main, /@yourvoice\/connectivity/);
   assert.match(main, /from ["']\.\/protocol\.js["']/);
+  assert.match(main, /from ["']\.\/connectivity\.js["']/);
   await access(protocolUrl);
+  await access(connectivityUrl);
 });
 
 test("development CSP does not emit the invalid IPv6 WebSocket source", async () => {
