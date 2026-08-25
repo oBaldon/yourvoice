@@ -97,6 +97,12 @@ export class RoomStore {
     return { ok: true, room, peer };
   }
 
+  hasDisconnectedPeer(roomId: string): boolean {
+    const room = this.getRoom(roomId);
+    if (room === undefined) return false;
+    return [...room.peers.values()].some((peer) => !peer.connected);
+  }
+
   resumePeer(
     roomId: string,
     peerId: string,

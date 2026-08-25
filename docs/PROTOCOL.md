@@ -1,4 +1,4 @@
-# YourVoice Signaling Protocol v0.3.0
+# YourVoice Signaling Protocol v0.3.1
 
 Status: **experimental / not frozen**
 
@@ -8,7 +8,7 @@ Every client message contains:
 
 ```json
 {
-  "protocolVersion": "0.3.0",
+  "protocolVersion": "0.3.1",
   "messageId": "msg_example_001",
   "type": "room.create",
   "payload": {}
@@ -97,6 +97,46 @@ Client → rendezvous:
 `candidate: null` represents end-of-candidates.
 
 The server relays candidates but must not log candidate contents. ICE candidates may expose network metadata; E2EE does not hide that metadata.
+
+
+
+## Signaling liveness
+
+The browser uses an application-level heartbeat because the browser `WebSocket`
+API does not expose RFC 6455 ping/pong frames directly.
+
+Client → rendezvous:
+
+```json
+{
+  "type": "signal.ping",
+  "payload": {
+    "nonce": "{{HEARTBEAT_NONCE}}"
+  }
+}
+```
+
+Rendezvous → client:
+
+```json
+{
+  "type": "signal.pong",
+  "payload": {
+    "nonce": "{{HEARTBEAT_NONCE}}"
+  }
+}
+```
+
+Rules:
+
+- heartbeat messages carry no room secret, media key, SDP or ICE body;
+- a matching `signal.pong` only proves control-plane liveness;
+- heartbeat timeout must not tear down an already healthy WebRTC media path;
+- the client reconnects/resumes signaling independently from media;
+- repeated reconnect attempts for the same interruption must not inflate the reconnect counter or create duplicate peers;
+- clients may keep retrying transport connectivity after signaling becomes unavailable;
+- successful TCP/WebSocket open is not equivalent to successful room resume;
+- after `resume_rejected`, `room_not_found`, or `peer_not_found` for the pending resume, the client must treat the signaling membership as expired rather than silently issuing a fresh `room.join`.
 
 ## Limits
 

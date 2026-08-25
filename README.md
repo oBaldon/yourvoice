@@ -14,7 +14,7 @@ Implemented:
 
 - browser client at `http://localhost:5173`;
 - ephemeral room create/join over WebSocket;
-- signaling protocol `0.3.0`;
+- signaling protocol `0.3.1`;
 - targeted `rtc.offer`, `rtc.answer` and `ice.candidate` relay;
 - WebRTC 1:1 P2P audio;
 - mute and hold-to-talk;
@@ -122,3 +122,18 @@ The join field accepts either the raw Room ID or the full invite URL. Current bu
 ### CSP warning about `ws://[::1]:8080`
 
 Current development builds no longer emit that Chromium-invalid CSP source token. The rendezvous itself continues to bind dual-stack on `::`; local browser development uses `localhost` or `127.0.0.1` for the signaling WebSocket.
+
+
+### Milestone 2A.1 hardening
+
+Connectivity diagnostics now separate signaling from media, support IPv6-literal local URLs, and record only redacted ICE candidate metadata. See `docs/MILESTONE_2A.md`.
+
+
+### Signaling liveness
+
+The current 1:1 spike monitors signaling separately from WebRTC media. A
+signaling interruption can reconnect/resume without intentionally rebuilding a
+healthy direct audio path.
+
+
+Milestone 2A.3 keeps signaling reconnect attempts persistent after long network outages and exposes expired room-resume state without tearing down healthy P2P media.

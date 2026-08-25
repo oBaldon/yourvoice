@@ -5,6 +5,8 @@ import {
 } from "@yourvoice/protocol";
 
 import { parseRoomReference } from "./invite.js";
+import { formatLastInterruption, SignalingObserver } from "./signaling-state.js";
+import { buildSignalingUrl } from "./signaling-url.js";
 import {
   analyzeConnectivity,
   networkStateLabel,
@@ -44,6 +46,7 @@ const advancedText = el<HTMLElement>("advanced");
 const remoteAudio = el<HTMLAudioElement>("remote-audio");
 
 let websocket: WebSocket | null = null;
+const signalingObserver = new SignalingObserver();
 let session: Session | null = null;
 let role: Role | null = null;
 let remotePeerId: string | null = null;
@@ -51,6 +54,11 @@ let pc: RTCPeerConnection | null = null;
 let localStream: MediaStream | null = null;
 let intentionalSocketClose = false;
 let reconnectAttempt = 0;
+let pendingResumeMessageId: string | null = null;
+let reconnectTimer: number | null = null;
+let heartbeatTimer: number | null = null;
+let heartbeatNonce: string | null = null;
+let heartbeatSentAt = 0;
 let messageCounter = 0;
 let muted = false;
 let pttHeld = false;
@@ -58,6 +66,8 @@ let statsTimer: number | null = null;
 let iceRestartInFlight = false;
 const pendingIce: Array<RTCIceCandidateInit | null> = [];
 const gatheredCandidates: CandidateObservation[] = [];
+const SIGNALING_HEARTBEAT_INTERVAL_MS = 3_000;
+const SIGNALING_HEARTBEAT_TIMEOUT_MS = 7_000;
 
 function setState(state: UiState, detail?: string): void {
   statusText.textContent = detail ?? {
@@ -75,8 +85,64 @@ function setState(state: UiState, detail?: string): void {
 }
 
 function wsUrl(): string {
-  const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-  return `${scheme}//${location.hostname}:8080/ws`;
+  return buildSignalingUrl(location.href);
+}
+
+function signalingStateLabel(): string {
+  return signalingObserver.phase;
+}
+
+function stopHeartbeat(): void {
+  if (heartbeatTimer !== null) {
+    window.clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+  heartbeatNonce = null;
+  heartbeatSentAt = 0;
+}
+
+function startHeartbeat(socket: WebSocket): void {
+  stopHeartbeat();
+
+  const tick = (): void => {
+    if (websocket !== socket || socket.readyState !== WebSocket.OPEN) return;
+
+    const now = Date.now();
+
+    if (
+      heartbeatNonce !== null &&
+      now - heartbeatSentAt >= SIGNALING_HEARTBEAT_TIMEOUT_MS
+    ) {
+      signalingObserver.markInterrupted(now);
+      stopHeartbeat();
+      websocket = null;
+      socket.close(4000, "heartbeat_timeout");
+      scheduleSignalReconnect();
+      return;
+    }
+
+    if (heartbeatNonce !== null) return;
+
+    const nonce = nextMessageId("hb");
+    heartbeatNonce = nonce;
+    heartbeatSentAt = now;
+
+    socket.send(JSON.stringify({
+      protocolVersion: PROTOCOL_VERSION,
+      messageId: nextMessageId("web"),
+      type: "signal.ping",
+      payload: { nonce },
+    }));
+  };
+
+  heartbeatTimer = window.setInterval(tick, SIGNALING_HEARTBEAT_INTERVAL_MS);
+  tick();
+}
+
+function acceptHeartbeat(nonce: string): void {
+  if (heartbeatNonce !== nonce) return;
+  heartbeatNonce = null;
+  heartbeatSentAt = 0;
 }
 
 function nextMessageId(prefix: string): string {
@@ -84,17 +150,19 @@ function nextMessageId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${messageCounter.toString(36)}`;
 }
 
-function send(type: string, payload: Record<string, unknown>): void {
+function send(type: string, payload: Record<string, unknown>): string {
   if (websocket?.readyState !== WebSocket.OPEN) {
     throw new Error("Signaling socket is not open");
   }
 
+  const messageId = nextMessageId("web");
   websocket.send(JSON.stringify({
     protocolVersion: PROTOCOL_VERSION,
-    messageId: nextMessageId("web"),
+    messageId,
     type,
     payload,
   }));
+  return messageId;
 }
 
 function parseServerMessage(raw: string): ServerMessage | null {
@@ -120,16 +188,40 @@ function parseServerMessage(raw: string): ServerMessage | null {
 }
 
 async function connectSocket(): Promise<void> {
+  if (
+    websocket?.readyState === WebSocket.OPEN ||
+    websocket?.readyState === WebSocket.CONNECTING
+  ) {
+    return;
+  }
+
+  signalingObserver.markConnecting(session !== null);
   setState(session === null ? "signaling" : "reconnecting");
+
   const socket = new WebSocket(wsUrl());
   websocket = socket;
 
   await new Promise<void>((resolve, reject) => {
-    const timeout = window.setTimeout(() => reject(new Error("Signaling timeout")), 5_000);
+    const timeout = window.setTimeout(() => {
+      if (websocket === socket) websocket = null;
+      socket.close(4001, "connect_timeout");
+      reject(new Error("Signaling timeout"));
+    }, 5_000);
 
     socket.addEventListener("open", () => {
       window.clearTimeout(timeout);
-      reconnectAttempt = 0;
+      if (websocket !== socket) {
+        socket.close(1000, "stale_socket");
+        return;
+      }
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (session === null) {
+        reconnectAttempt = 0;
+        signalingObserver.markConnected();
+      }
       resolve();
     }, { once: true });
 
@@ -140,7 +232,7 @@ async function connectSocket(): Promise<void> {
   });
 
   socket.addEventListener("message", (event) => {
-    if (typeof event.data !== "string") return;
+    if (websocket !== socket || typeof event.data !== "string") return;
     const message = parseServerMessage(event.data);
     if (message === null) {
       setState("error", "Invalid signaling response");
@@ -150,12 +242,23 @@ async function connectSocket(): Promise<void> {
   });
 
   socket.addEventListener("close", () => {
-    if (intentionalSocketClose || session === null) return;
+    if (websocket !== socket) return;
+    stopHeartbeat();
+    websocket = null;
+
+    if (intentionalSocketClose || session === null) {
+      signalingObserver.reset();
+      return;
+    }
+
+    signalingObserver.markInterrupted();
     scheduleSignalReconnect();
   });
 
+  startHeartbeat(socket);
+
   if (session !== null) {
-    send("room.resume", {
+    pendingResumeMessageId = send("room.resume", {
       roomId: session.roomId,
       peerId: session.peerId,
       sessionToken: session.sessionToken,
@@ -163,19 +266,47 @@ async function connectSocket(): Promise<void> {
   }
 }
 
+function reconnectDelayMs(attempt: number): number {
+  const base = [250, 500, 1_000, 2_000, 3_000, 5_000][Math.min(attempt, 5)] ?? 5_000;
+  const jitter = 0.8 + Math.random() * 0.4;
+  return Math.max(100, Math.round(base * jitter));
+}
+
 function scheduleSignalReconnect(): void {
-  if (reconnectAttempt >= 6 || session === null) {
-    setState("error", "Signaling unavailable");
-    return;
+  if (session === null || intentionalSocketClose) return;
+  if (signalingObserver.phase === "session_expired") return;
+  if (reconnectTimer !== null) return;
+
+  signalingObserver.markInterrupted();
+  if (reconnectAttempt >= 6) {
+    signalingObserver.markUnavailable();
+    setState(
+      "reconnecting",
+      pc?.connectionState === "connected"
+        ? "Signaling unavailable; retrying while voice continues"
+        : "Signaling unavailable; retrying",
+    );
+  } else {
+    setState(
+      "reconnecting",
+      pc?.connectionState === "connected"
+        ? "Signaling reconnecting; voice continues"
+        : "Signaling reconnecting",
+    );
   }
 
-  setState("reconnecting", "Signaling reconnecting");
-  const delays = [250, 500, 1_000, 2_000, 3_000, 5_000];
-  const delay = delays[reconnectAttempt] ?? 5_000;
+  const delay = reconnectDelayMs(reconnectAttempt);
   reconnectAttempt += 1;
 
-  window.setTimeout(() => {
-    void connectSocket().catch(() => scheduleSignalReconnect());
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = null;
+    void connectSocket().catch(() => {
+      if (websocket?.readyState === WebSocket.CONNECTING) {
+        websocket.close(4002, "reconnect_failed");
+        websocket = null;
+      }
+      scheduleSignalReconnect();
+    });
   }, delay);
 }
 
@@ -257,6 +388,10 @@ async function ensurePeerConnection(): Promise<RTCPeerConnection> {
   });
 
   connection.addEventListener("icecandidate", (event) => {
+    if (event.candidate !== null) {
+      gatheredCandidates.push(observeIceCandidate(event.candidate));
+    }
+
     if (session === null || remotePeerId === null) return;
 
     const candidate: IceCandidateData | null = event.candidate === null
@@ -413,6 +548,9 @@ async function handleServerMessage(message: ServerMessage): Promise<void> {
       return;
 
     case "room.resumed":
+      pendingResumeMessageId = null;
+      reconnectAttempt = 0;
+      signalingObserver.markConnected();
       session = message.payload;
       remotePeerId = message.payload.peers.find((peer) => peer.peerId !== session?.peerId && peer.connected)?.peerId ?? remotePeerId;
       setState(pc?.connectionState === "connected" ? "connected" : "connecting");
@@ -452,7 +590,32 @@ async function handleServerMessage(message: ServerMessage): Promise<void> {
       resetRoom("Room closed");
       return;
 
+    case "signal.pong":
+      acceptHeartbeat(message.payload.nonce);
+      return;
+
     case "error":
+      if (
+        pendingResumeMessageId !== null &&
+        message.payload.requestMessageId === pendingResumeMessageId &&
+        (message.payload.code === "resume_rejected" ||
+          message.payload.code === "room_not_found" ||
+          message.payload.code === "peer_not_found")
+      ) {
+        pendingResumeMessageId = null;
+        signalingObserver.markSessionExpired();
+        if (reconnectTimer !== null) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        setState(
+          "reconnecting",
+          pc?.connectionState === "connected"
+            ? "Signaling session expired; voice may continue"
+            : "Signaling session expired",
+        );
+        return;
+      }
       setState("error", `${message.payload.code}: ${message.payload.message}`);
       return;
 
@@ -484,6 +647,14 @@ function closePeerConnection(): void {
 }
 
 function resetRoom(reason: string): void {
+  stopHeartbeat();
+  if (reconnectTimer !== null) {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  signalingObserver.reset();
+  reconnectAttempt = 0;
+  pendingResumeMessageId = null;
   closePeerConnection();
   for (const track of localStream?.getTracks() ?? []) track.stop();
   localStream = null;
@@ -525,6 +696,11 @@ async function closeRoom(): Promise<void> {
   }
 
   intentionalSocketClose = true;
+  stopHeartbeat();
+  if (reconnectTimer !== null) {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   websocket?.close();
   websocket = null;
   resetRoom("Closed");
@@ -552,9 +728,14 @@ async function updateStats(): Promise<void> {
         .map((candidate) => `${candidate.family}/${candidate.type}/${candidate.protocol}`)
         .join(", ");
 
+  const signaling = signalingObserver.snapshot();
+
   advancedText.textContent = [
+    `Signaling: ${signalingStateLabel()}`,
+    `Signaling reconnects: ${signaling.reconnects}`,
+    `Last signaling interruption: ${formatLastInterruption(signaling.lastInterruptionAt)}`,
     `ICE: ${pc.iceConnectionState}`,
-    `Connection: ${pc.connectionState}`,
+    `Media: ${pc.connectionState}`,
     `Network: ${networkStateLabel(snapshot.state)}`,
     `Selected path: ${snapshot.pathLabel}`,
     `RTT: ${snapshot.rttMs === undefined ? "unavailable" : `${snapshot.rttMs} ms`}`,

@@ -79,3 +79,20 @@ test("rejects malformed room identifiers", () => {
     payload: { roomId: "short" },
   }).ok, false);
 });
+
+
+test("accepts signaling heartbeat and rejects malformed heartbeat nonce", () => {
+  assert.equal(parseClientMessage({
+    protocolVersion: PROTOCOL_VERSION,
+    messageId: "msg_ping_0001",
+    type: "signal.ping",
+    payload: { nonce: "hb_nonce_0001" },
+  }).ok, true);
+
+  assert.equal(parseClientMessage({
+    protocolVersion: PROTOCOL_VERSION,
+    messageId: "msg_ping_0002",
+    type: "signal.ping",
+    payload: { nonce: "x" },
+  }).ok, false);
+});

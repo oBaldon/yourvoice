@@ -22,7 +22,7 @@ if (healthJson.status !== "ok") throw new Error("Unexpected health payload");
 
 const version = await waitFor(`${rendezvous}/version`);
 const versionJson = await version.json();
-if (versionJson.protocolVersion !== "0.3.0") {
+if (versionJson.protocolVersion !== "0.3.1") {
   throw new Error(`Unexpected protocol version: ${versionJson.protocolVersion}`);
 }
 

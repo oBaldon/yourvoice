@@ -1,4 +1,4 @@
-export const PROTOCOL_VERSION = "0.3.0" as const;
+export const PROTOCOL_VERSION = "0.3.1" as const;
 
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
@@ -11,6 +11,7 @@ export const CLIENT_MESSAGE_TYPES = [
   "rtc.offer",
   "rtc.answer",
   "ice.candidate",
+  "signal.ping",
 ] as const;
 
 export type ClientMessageType = (typeof CLIENT_MESSAGE_TYPES)[number];
@@ -25,6 +26,7 @@ export const SERVER_MESSAGE_TYPES = [
   "rtc.offer",
   "rtc.answer",
   "ice.candidate",
+  "signal.pong",
   "ack",
   "error",
 ] as const;
@@ -94,6 +96,10 @@ export interface IceCandidatePayload {
   readonly candidate: IceCandidateData | null;
 }
 
+export interface SignalPingPayload {
+  readonly nonce: string;
+}
+
 export interface IceCandidateData {
   readonly candidate: string;
   readonly sdpMid?: string | null;
@@ -109,6 +115,7 @@ export type RoomCloseMessage = EnvelopeBase<"room.close", RoomClosePayload>;
 export type RtcOfferMessage = EnvelopeBase<"rtc.offer", RtcDescriptionPayload>;
 export type RtcAnswerMessage = EnvelopeBase<"rtc.answer", RtcDescriptionPayload>;
 export type IceCandidateMessage = EnvelopeBase<"ice.candidate", IceCandidatePayload>;
+export type SignalPingMessage = EnvelopeBase<"signal.ping", SignalPingPayload>;
 
 export type ClientMessage =
   | RoomCreateMessage
@@ -118,7 +125,8 @@ export type ClientMessage =
   | RoomCloseMessage
   | RtcOfferMessage
   | RtcAnswerMessage
-  | IceCandidateMessage;
+  | IceCandidateMessage
+  | SignalPingMessage;
 
 export interface PeerDescriptor {
   readonly peerId: string;
@@ -165,6 +173,7 @@ export type IceCandidateEvent = EnvelopeBase<
   "ice.candidate",
   { readonly roomId: string; readonly fromPeerId: string; readonly candidate: IceCandidateData | null }
 >;
+export type SignalPongEvent = EnvelopeBase<"signal.pong", SignalPingPayload>;
 export type AckEvent = EnvelopeBase<
   "ack",
   { readonly requestMessageId: string }
@@ -188,6 +197,7 @@ export type ServerMessage =
   | RtcOfferEvent
   | RtcAnswerEvent
   | IceCandidateEvent
+  | SignalPongEvent
   | AckEvent
   | ErrorEvent;
 
@@ -332,6 +342,16 @@ export function parseClientMessage(value: unknown): ParseClientMessageResult {
         return { ok: false, code: "invalid_message", message: "Invalid ice.candidate payload" };
       }
       return { ok: true, message: value as unknown as IceCandidateMessage };
+
+    case "signal.ping":
+      if (
+        !hasOnlyKeys(payload, ["nonce"]) ||
+        typeof payload.nonce !== "string" ||
+        !MESSAGE_ID_PATTERN.test(payload.nonce)
+      ) {
+        return { ok: false, code: "invalid_message", message: "Invalid signal.ping payload" };
+      }
+      return { ok: true, message: value as unknown as SignalPingMessage };
 
     default:
       return { ok: false, code: "invalid_message", message: "Unknown message type" };

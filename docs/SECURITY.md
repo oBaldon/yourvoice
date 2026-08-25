@@ -122,3 +122,11 @@ RTC signaling rules:
 The web server accepts only `stun:` URLs, rejects credentials and limits the number/length of entries. TURN credentials are not implemented in this milestone.
 
 Connectivity diagnostics remain local. The default UI does not render raw selected IP addresses and the rendezvous service must not start logging full ICE candidates or selected address/port pairs.
+
+
+## Signaling heartbeat
+
+`signal.ping` / `signal.pong` contains only a random message-shaped nonce used
+for liveness correlation. It carries no room secret, media key, identity
+private key, SDP or ICE candidate. Heartbeat loss is a control-plane signal,
+not evidence that media confidentiality or the media path failed.

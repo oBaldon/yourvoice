@@ -306,3 +306,154 @@ docker compose logs rendezvous web
 ```
 
 Do not accept logs containing full ICE candidates, SDP dumps, selected raw IP/port pairs, media keys or audio content.
+
+
+## Milestone 2A.1 regression tests
+
+### Fast guest rejoin
+
+Closing a guest tab does not immediately free its membership. During `RECONNECT_GRACE_MS`, a fresh tab without the prior `sessionToken` is a new participant and must not evict the disconnected peer.
+
+Expected during the grace period:
+
+```text
+room_full: Previous participant is reconnecting; retry in a few seconds
+```
+
+After the grace period expires, a new join may succeed.
+
+### Signaling outage on a dual-stack localhost
+
+Blocking only IPv4 with `iptables` does not prove signaling loss when the browser connected over `::1`.
+
+For a same-machine dual-stack test, block both families:
+
+```sh
+sudo iptables -I OUTPUT -p tcp -d 127.0.0.1 --dport 8080 -j REJECT
+sudo ip6tables -I OUTPUT -p tcp -d ::1 --dport 8080 -j REJECT
+```
+
+Keep the outage shorter than `RECONNECT_GRACE_MS`, then remove both rules:
+
+```sh
+sudo iptables -D OUTPUT -p tcp -d 127.0.0.1 --dport 8080 -j REJECT
+sudo ip6tables -D OUTPUT -p tcp -d ::1 --dport 8080 -j REJECT
+```
+
+During the outage, Advanced should show signaling reconnecting while media can remain connected.
+
+### IPv4 versus IPv6 selection
+
+Opening the page through `http://127.0.0.1:5173` does **not** force WebRTC media to IPv4. Candidate gathering covers available interfaces, and ICE can switch from an initial IPv4 selected pair to IPv6. Treat such convergence as valid direct-first behavior.
+
+### IPv6 literal page URL
+
+Opening `http://[::1]:5173` must allow Create room and produce a valid IPv6 WebSocket signaling URL.
+
+### Candidate gathering
+
+Advanced should no longer stay at `Gathered: none observed` when ICE candidates were gathered. It should report deduplicated metadata such as:
+
+```text
+IPv4/host/UDP, IPv6/host/UDP
+```
+
+Raw addresses must never be rendered or logged.
+
+
+## Milestone 2A Hotfix 2 — signaling liveness
+
+The browser now sends a small application heartbeat over signaling and expects a
+matching pong. The heartbeat exists only to detect a stale control-plane path.
+It must not be used as a reason to tear down healthy P2P media.
+
+Advanced diagnostics include:
+
+- `Signaling`;
+- `Signaling reconnects`;
+- `Last signaling interruption`;
+- `ICE`;
+- `Media`.
+
+### Deterministic socket interruption
+
+With two peers already talking, inspect signaling sockets:
+
+```sh
+ss -tnp | grep ':8080'
+```
+
+Then kill the host-side TCP sockets if supported by the local `ss` build, or
+temporarily reject both IPv4 and IPv6 signaling paths:
+
+```sh
+sudo iptables -I OUTPUT -p tcp -d 127.0.0.1 --dport 8080 -j REJECT
+sudo ip6tables -I OUTPUT -p tcp -d ::1 --dport 8080 -j REJECT
+```
+
+Keep the block in place longer than the heartbeat timeout so the client can
+detect the stale signaling path. Expected while media remains healthy:
+
+```text
+Signaling: reconnecting
+Signaling reconnects: 1
+Media: connected
+ICE: connected
+```
+
+Remove the rules:
+
+```sh
+sudo iptables -D OUTPUT -p tcp -d 127.0.0.1 --dport 8080 -j REJECT
+sudo ip6tables -D OUTPUT -p tcp -d ::1 --dport 8080 -j REJECT
+```
+
+Expected after recovery:
+
+```text
+Signaling: connected
+Signaling reconnects: 1
+Media: connected
+```
+
+There must be no duplicate remote audio, duplicate peer membership or
+unnecessary media rebuild.
+
+Always confirm the firewall rules were removed after the test.
+
+
+## Milestone 2A Hotfix 3 — persistent signaling recovery
+
+Establish a call, then reject both localhost signaling paths:
+
+```sh
+sudo iptables -I OUTPUT -p tcp -d 127.0.0.1 --dport 8080 -j REJECT
+sudo ip6tables -I OUTPUT -p tcp -d ::1 --dport 8080 -j REJECT
+```
+
+Keep the outage long enough to exceed the initial reconnect attempts. Advanced
+may report `Signaling: unavailable`, but the client must keep retrying while
+healthy media continues.
+
+Remove both rules:
+
+```sh
+sudo iptables -D OUTPUT -p tcp -d 127.0.0.1 --dport 8080 -j REJECT
+sudo ip6tables -D OUTPUT -p tcp -d ::1 --dport 8080 -j REJECT
+```
+
+Two valid outcomes exist:
+
+1. If the server still accepts the membership resume, signaling returns to
+   `connected` without rebuilding or duplicating media.
+2. If the disconnected membership already expired under
+   `RECONNECT_GRACE_MS`, the server rejects resume and Advanced reports
+   `Signaling: session_expired`. Existing P2P media may continue, but the
+   client must not silently create a fresh unauthenticated membership.
+
+For a deterministic successful-resume test, keep the outage shorter than the
+server reconnect grace. For a deterministic expired-session test, keep the
+server-visible disconnect beyond the grace period.
+
+The reconnect loop must never create simultaneous WebSockets, duplicate peers,
+or duplicate remote audio.

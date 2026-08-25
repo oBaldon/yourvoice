@@ -17,9 +17,29 @@ test("browser build resolves YourVoice workspace imports", async () => {
   await access(connectivityUrl);
 });
 
-test("development CSP does not emit the invalid IPv6 WebSocket source", async () => {
+test("development CSP allows local WebSocket connections without an invalid IPv6 literal source", async () => {
   const serve = await readFile(new URL("./serve.mjs", import.meta.url), "utf8");
 
   assert.equal(serve.includes("ws://[::1]:8080"), false);
-  assert.match(serve, /connect-src 'self' ws:\/\/localhost:8080 ws:\/\/127\.0\.0\.1:8080;/);
+  assert.match(serve, /connect-src 'self' ws:;/);
+});
+
+
+test("browser build includes signaling heartbeat and reconnect diagnostics", async () => {
+  const main = await readFile(mainUrl, "utf8");
+
+  assert.match(main, /signal\.ping/);
+  assert.match(main, /Signaling reconnects:/);
+  assert.match(main, /Last signaling interruption:/);
+  assert.match(main, /heartbeat_timeout/);
+});
+
+
+test("browser reconnect stays persistent and distinguishes expired signaling sessions", async () => {
+  const main = await readFile(mainUrl, "utf8");
+
+  assert.match(main, /Signaling unavailable; retrying/);
+  assert.match(main, /session_expired/);
+  assert.match(main, /resume_rejected/);
+  assert.doesNotMatch(main, /reconnectAttempt >= 6\)[\s\S]{0,200}return;/);
 });

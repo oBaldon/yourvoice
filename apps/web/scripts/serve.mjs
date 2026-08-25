@@ -51,7 +51,7 @@ const server = createServer(async (request, response) => {
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
       "permissions-policy": "microphone=(self)",
-      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws://localhost:8080 ws://127.0.0.1:8080; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ws:; media-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     });
     createReadStream(path).pipe(response);
   } catch {

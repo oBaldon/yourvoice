@@ -83,3 +83,11 @@ Raw IP addresses are deliberately not rendered by the default UI.
 4. add WebRTC Encoded Transform application E2EE;
 5. authenticated key agreement/epochs/rekey;
 6. only later evaluate SFU and Relay.
+
+
+## Signaling liveness
+
+Control-plane liveness is actively monitored with a small application heartbeat.
+A signaling outage and a media-path outage are separate states. Losing
+signaling must not automatically tear down a healthy direct WebRTC connection.
+Reconnect uses the existing short-lived room resume membership.

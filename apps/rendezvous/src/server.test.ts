@@ -428,3 +428,52 @@ test("Milestone 1B rooms reject a third peer", async () => {
   guest.close();
   third.close();
 });
+
+test("room full during reconnect grace explains that a previous participant may resume", async () => {
+  const host = await connect();
+  const guest = await connect();
+  const replacement = await connect();
+
+  send(host, "msg_create_grace", "room.create", {});
+  const created = await nextMessage(host);
+  assert.equal(created.type, "room.created");
+  if (created.type !== "room.created") return;
+
+  const hostSawJoin = nextMessage(host);
+  send(guest, "msg_join_grace01", "room.join", { roomId: created.payload.roomId });
+  assert.equal((await nextMessage(guest)).type, "room.joined");
+  await hostSawJoin;
+
+  guest.close();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  send(replacement, "msg_join_grace02", "room.join", { roomId: created.payload.roomId });
+  const rejected = await nextMessage(replacement);
+
+  assert.equal(rejected.type, "error");
+  if (rejected.type === "error") {
+    assert.equal(rejected.payload.code, "room_full");
+    assert.match(rejected.payload.message, /reconnecting/i);
+  }
+
+  host.close();
+  replacement.close();
+});
+
+
+test("signal.ping receives signal.pong without room membership", async () => {
+  const socket = await connect();
+
+  send(socket, "msg_ping_server1", "signal.ping", {
+    nonce: "hb_server_0001",
+  });
+
+  const pong = await nextMessage(socket);
+  assert.equal(pong.type, "signal.pong");
+
+  if (pong.type === "signal.pong") {
+    assert.equal(pong.payload.nonce, "hb_server_0001");
+  }
+
+  socket.close();
+});

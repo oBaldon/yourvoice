@@ -326,6 +326,18 @@ export function createRendezvousServer(
           }
 
           switch (parsed.message.type) {
+            case "signal.ping": {
+              send(websocket, {
+                protocolVersion: PROTOCOL_VERSION,
+                messageId: nextServerMessageId(),
+                type: "signal.pong",
+                payload: {
+                  nonce: parsed.message.payload.nonce,
+                },
+              });
+              return;
+            }
+
             case "room.create": {
               if (boundPeer !== null) {
                 sendError(
@@ -388,7 +400,9 @@ export function createRendezvousServer(
                   websocket,
                   joined.reason,
                   joined.reason === "room_full"
-                    ? "Room participant limit reached"
+                    ? roomStore.hasDisconnectedPeer(parsed.message.payload.roomId)
+                      ? "Previous participant is reconnecting; retry in a few seconds"
+                      : "Room participant limit reached"
                     : "Room does not exist or has expired",
                   requestMessageId,
                 );
