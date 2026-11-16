@@ -2,6 +2,8 @@
 
 ## Automated gates
 
+GitHub Actions runs dependency installation, typecheck, tests, build and Docker smoke on pushes and pull requests. It can also be started with `workflow_dispatch`. CI uses Node.js 22 and an empty STUN configuration. The workflow stops its Compose stack even when validation fails. Real microphone/audio and signaling fault-injection acceptance remain manual gates.
+
 Run from the repository root:
 
 ```sh

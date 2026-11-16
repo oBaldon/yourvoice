@@ -47,10 +47,13 @@
       </div>
 
       <div class="controls">
-        <button id="mute">Mute</button>
-        <button id="ptt" title="Hold to transmit. Double-click to return to open mic.">Hold PTT</button>
+        <button id="mute" aria-pressed="false">Mute</button>
+        <button id="ptt" aria-pressed="false" aria-describedby="ptt-help">PTT off · Hold to talk</button>
+        <button id="open-mic" class="secondary" hidden>Use open mic</button>
         <button id="close" class="secondary">Close</button>
       </div>
+      <p id="transmit" class="transmit" role="status" aria-live="polite">Microphone inactive</p>
+      <p id="ptt-help" class="control-help">Hold PTT to speak. Releasing keeps PTT on and your microphone silent. Choose Use open mic to exit PTT.</p>
 
       <details>
         <summary>Advanced</summary>

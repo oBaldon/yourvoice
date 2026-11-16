@@ -47,7 +47,7 @@ TURN/YourVoice Relay remains a future fallback.
 
 Signaling and media are separate failure domains.
 
-- WebSocket loss triggers bounded reconnect and `room.resume`.
+- WebSocket loss triggers persistent reconnect with capped backoff and `room.resume`; an expired membership stops resume attempts without intentionally closing healthy media.
 - An established P2P media path may continue while signaling is unavailable.
 - Host-side ICE failure triggers `restartIce()` and renegotiation.
 - Reconnect must not intentionally create duplicate peer connections.

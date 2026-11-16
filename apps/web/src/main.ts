@@ -37,6 +37,8 @@ const inviteOutput = el<HTMLInputElement>("invite");
 const copyButton = el<HTMLButtonElement>("copy");
 const muteButton = el<HTMLButtonElement>("mute");
 const pttButton = el<HTMLButtonElement>("ptt");
+const openMicButton = el<HTMLButtonElement>("open-mic");
+const transmitText = el<HTMLElement>("transmit");
 const closeButton = el<HTMLButtonElement>("close");
 const statusText = el<HTMLElement>("status");
 const securityText = el<HTMLElement>("security");
@@ -332,6 +334,20 @@ function applyTransmitState(): void {
     track.enabled = enabled;
   }
   muteButton.textContent = muted ? "Unmute" : "Mute";
+  muteButton.setAttribute("aria-pressed", String(muted));
+  const pttEnabled = pttButton.dataset.enabled === "true";
+  pttButton.setAttribute("aria-pressed", String(pttEnabled));
+  pttButton.dataset.state = pttEnabled ? (pttHeld && !muted ? "talking" : "waiting") : "off";
+  pttButton.textContent = !pttEnabled ? "PTT off · Hold to talk"
+    : muted ? "PTT on · Mic muted"
+    : pttHeld ? "PTT on · Mic open" : "PTT on · Hold to talk";
+  openMicButton.hidden = !pttEnabled;
+  const hasMicrophone = localStream?.getAudioTracks().some((track) => track.readyState === "live") ?? false;
+  transmitText.dataset.state = !hasMicrophone ? "inactive" : enabled ? "open" : "silent";
+  transmitText.textContent = !hasMicrophone ? "Microphone inactive"
+    : muted ? "Microphone muted"
+    : pttEnabled ? (pttHeld ? "Microphone open · PTT held" : "Microphone silent · Hold PTT to speak")
+    : "Microphone open · Open mic mode";
 }
 
 type RuntimeConfig = {
@@ -658,6 +674,8 @@ function resetRoom(reason: string): void {
   closePeerConnection();
   for (const track of localStream?.getTracks() ?? []) track.stop();
   localStream = null;
+  pttHeld = false;
+  applyTransmitState();
   session = null;
   remotePeerId = null;
   role = null;
@@ -763,7 +781,9 @@ muteButton.addEventListener("click", () => {
   applyTransmitState();
 });
 
-pttButton.addEventListener("pointerdown", () => {
+pttButton.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  pttButton.setPointerCapture(event.pointerId);
   pttButton.dataset.enabled = "true";
   pttHeld = true;
   applyTransmitState();
@@ -773,6 +793,47 @@ pttButton.addEventListener("pointerup", () => {
   applyTransmitState();
 });
 pttButton.addEventListener("pointercancel", () => {
+  pttHeld = false;
+  applyTransmitState();
+});
+pttButton.addEventListener("lostpointercapture", () => {
+  pttHeld = false;
+  applyTransmitState();
+});
+pttButton.addEventListener("keydown", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  event.preventDefault();
+  pttButton.dataset.enabled = "true";
+  pttHeld = true;
+  applyTransmitState();
+});
+pttButton.addEventListener("keyup", (event) => {
+  if (event.key !== " " && event.key !== "Enter") return;
+  event.preventDefault();
+  pttHeld = false;
+  applyTransmitState();
+});
+function releasePtt(): void {
+  pttHeld = false;
+  applyTransmitState();
+}
+pttButton.addEventListener("blur", releasePtt);
+window.addEventListener("blur", releasePtt);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releasePtt();
+});
+openMicButton.addEventListener("click", () => {
+  delete pttButton.dataset.enabled;
+  pttHeld = false;
+  applyTransmitState();
+});
+pttButton.addEventListener("blur", releasePtt);
+window.addEventListener("blur", releasePtt);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releasePtt();
+});
+openMicButton.addEventListener("click", () => {
+  delete pttButton.dataset.enabled;
   pttHeld = false;
   applyTransmitState();
 });
@@ -790,3 +851,4 @@ if (initialRoom !== null) roomInput.value = initialRoom;
 securityText.textContent = "Application E2EE not yet implemented";
 networkText.textContent = "Checking direct connection";
 setState("idle");
+applyTransmitState();

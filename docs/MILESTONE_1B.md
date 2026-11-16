@@ -75,7 +75,7 @@ Manual, same PC:
 Reconnect:
 
 1. Establish a call.
-2. Temporarily stop/restart the rendezvous service for less than the reconnect grace period.
+2. Temporarily interrupt only the signaling connection for less than the reconnect grace period; follow `docs/TESTING.md`. Keep the rendezvous process running: restarting it destroys in-memory rooms and cannot validate resume.
 3. Existing P2P media should normally continue because media does not traverse rendezvous.
 4. Restore rendezvous and confirm signaling resumes.
 5. No duplicate remote audio stream should appear.

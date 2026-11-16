@@ -461,6 +461,58 @@ test("room full during reconnect grace explains that a previous participant may 
 });
 
 
+test("expired guest cannot resume and a fresh guest can use the released slot", async () => {
+  const host = await connect();
+  const guest = await connect();
+  const replacement = await connect();
+
+  try {
+    send(host, "msg_expiry_create", "room.create", {});
+    const created = await nextMessage(host);
+    assert.equal(created.type, "room.created");
+    if (created.type !== "room.created") return;
+
+    const hostSawJoin = nextMessage(host);
+    send(guest, "msg_expiry_join01", "room.join", { roomId: created.payload.roomId });
+    const joined = await nextMessage(guest);
+    assert.equal(joined.type, "room.joined");
+    if (joined.type !== "room.joined") return;
+    await hostSawJoin;
+
+    const hostSawDeparture = nextMessage(host);
+    guest.close();
+    const departure = await hostSawDeparture;
+    assert.equal(departure.type, "peer.left");
+    if (departure.type === "peer.left") {
+      assert.equal(departure.payload.peerId, joined.payload.peerId);
+      assert.equal(departure.payload.reason, "disconnect_timeout");
+    }
+
+    send(replacement, "msg_expiry_resume", "room.resume", {
+      roomId: joined.payload.roomId,
+      peerId: joined.payload.peerId,
+      sessionToken: joined.payload.sessionToken,
+    });
+    const rejected = await nextMessage(replacement);
+    assert.equal(rejected.type, "error");
+    if (rejected.type === "error") assert.equal(rejected.payload.code, "resume_rejected");
+
+    const hostSawReplacement = nextMessage(host);
+    send(replacement, "msg_expiry_join02", "room.join", { roomId: created.payload.roomId });
+    const newGuest = await nextMessage(replacement);
+    assert.equal(newGuest.type, "room.joined");
+    if (newGuest.type === "room.joined") {
+      assert.notEqual(newGuest.payload.peerId, joined.payload.peerId);
+      assert.equal(newGuest.payload.peers.length, 2);
+    }
+    assert.equal((await hostSawReplacement).type, "peer.joined");
+  } finally {
+    host.close();
+    guest.close();
+    replacement.close();
+  }
+});
+
 test("signal.ping receives signal.pong without room membership", async () => {
   const socket = await connect();
 
