@@ -22,7 +22,9 @@ tmp/
 *.tmp
 
 # local env and secrets
+.local-certs/
 .env
+.local-certs/
 .env.*
 !.env.example
 

@@ -79,6 +79,8 @@ docker compose down
 
 ## Manual validation
 
+For microphone/audio calls between two PCs, use the optional [local HTTPS setup](docs/LOCAL_HTTPS.md).
+
 See `docs/TESTING.md` and `docs/MILESTONE_1B.md`.
 
 Milestone 1B acceptance includes a real same-machine two-browser audio call. LAN testing is useful for ICE/path validation, but microphone capture on another PC requires a secure context (HTTPS) in normal browsers; plain `http://LAN_IP:5173` is not the supported secure-context path.

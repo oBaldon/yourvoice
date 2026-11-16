@@ -21,7 +21,7 @@ test("development CSP allows local WebSocket connections without an invalid IPv6
   const serve = await readFile(new URL("./serve.mjs", import.meta.url), "utf8");
 
   assert.equal(serve.includes("ws://[::1]:8080"), false);
-  assert.match(serve, /connect-src 'self' ws:;/);
+  assert.match(serve, /connect-src 'self' ws: wss:;/);
 });
 
 

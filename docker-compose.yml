@@ -1,4 +1,24 @@
 services:
+  https:
+    image: caddy:2-alpine
+    profiles: [https]
+    environment:
+      LAN_HOST: "${LAN_HOST:-localhost}"
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    restart: unless-stopped
+
   rendezvous:
     build:
       context: .
@@ -54,3 +74,7 @@ services:
       - ALL
     init: true
     restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

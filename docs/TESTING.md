@@ -170,17 +170,17 @@ Do **not** use `docker compose stop/start rendezvous` as a resume test: restarti
 
 ## Two-PC LAN test
 
-This milestone does not yet ship a reproducible local HTTPS certificate flow.
+Use `docs/LOCAL_HTTPS.md` for the optional reproducible HTTPS profile and certificate-trust setup for two-PC audio tests.
 
 Normal browsers require a secure context for `getUserMedia()`. `http://localhost` qualifies, while `http://{{LAN_IP}}:5173` normally does not.
 
 Therefore:
 
 - two-PC LAN reachability/signaling tests are useful;
-- same-PC localhost remains the mandatory microphone/audio acceptance gate;
+- same-PC localhost remains the baseline microphone/audio acceptance gate;
 - do not normalize disabling browser security as the product flow.
 
-A later connectivity/deployment milestone will add a reproducible HTTPS path for two-PC media testing.
+The optional HTTPS profile now provides the secure-context path for two-PC media testing.
 
 ## Different-network test
 
@@ -271,7 +271,7 @@ Repeat the Milestone 1B audio test. In **Advanced**, confirm:
 
 Because microphone capture requires a secure context, do not disable browser security as the normal workflow.
 
-Until the local HTTPS milestone lands, use this primarily as a reachability/ICE diagnostic test or run a trusted HTTPS development setup you already control.
+Use the optional profile in `docs/LOCAL_HTTPS.md` for microphone capture on both PCs.
 
 When media capture is available, expected direct selected paths are normally `host ↔ host`, often UDP. Record whether IPv4 or IPv6 was selected.
 

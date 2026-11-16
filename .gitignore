@@ -33,7 +33,9 @@ lerna-debug.log*
 *.log
 
 # --- env / secrets ---
+.local-certs/
 .env
+.local-certs/
 .env.*
 !.env.example
 

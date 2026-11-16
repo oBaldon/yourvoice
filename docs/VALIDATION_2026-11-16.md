@@ -61,4 +61,10 @@ Successful resume within grace was already covered. These server tests do not ve
 - Expired-session acceptance remains unconfirmed: elapsed firewall-block time does not establish how long the server observed a disconnected membership. The server starts its grace timer only when it detects the socket disconnect.
 - Echo source is undetermined. Repeat with isolated audio devices/headphones before attributing it to duplicate playback or reconnect logic.
 
+The user subsequently reported uninterrupted voice during the 60-second interruption as well. Post-recovery diagnostics again showed connected signaling and media. Audio continuity and signaling recovery are manually confirmed; browser session expiry remains unconfirmed.
+
+## Local HTTPS implementation
+
+Added an optional Caddy profile with a local CA, same-origin WSS signaling and certificate-trust instructions in `docs/LOCAL_HTTPS.md`. Full typecheck, build and 45 tests passed (18 rendezvous, 16 web, 4 connectivity, 7 protocol). Trusted HTTPS asset fetches and a WSS ping/pong through Caddy passed without disabling certificate verification. Real two-PC microphone/audio acceptance remains pending.
+
 The user repeated the interruption for approximately 60 seconds and reported uninterrupted voice while the client retried signaling. Post-recovery screenshots again show signaling, ICE and media connected on both sides, one signaling interruption and an IPv6 UDP host-to-host path. Continuity of audio and signaling recovery are accepted for these same-PC runs. Browser session-expiry behavior remains unconfirmed; increasing the packet-block duration alone did not establish server-observed membership expiry.

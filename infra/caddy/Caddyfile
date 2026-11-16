@@ -1,0 +1,14 @@
+{
+    admin off
+    auto_https disable_redirects
+}
+
+https://{$LAN_HOST:localhost}:8443 {
+    tls internal
+    handle /ws {
+        reverse_proxy rendezvous:8080
+    }
+    handle {
+        reverse_proxy web:5173
+    }
+}
