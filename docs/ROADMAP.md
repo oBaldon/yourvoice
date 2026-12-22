@@ -16,7 +16,7 @@ This roadmap indexes the repository's documented plans and evidence. Implementat
 
 Outstanding work includes:
 
-- Confirm browser-side expired-session behavior under a deterministically server-observed disconnect beyond the grace period. Preserve healthy media and avoid silently creating a fresh membership; follow [testing guidance](TESTING.md).
+- Review the [deterministic session-expiry diagnostic](VALIDATION_2A3_SESSION_EXPIRY.md): synthetic-media tests reproduced remote peer closure after unilateral expiry and confirmed continued packets after bilateral expiry. Decide the intended policy and complete real-audio acceptance; avoid silently creating a fresh membership.
 - Repeat the intermittent-echo scenario with isolated audio devices/headphones; its cause remains undetermined.
 - Validate two-PC microphone/audio over the optional [local HTTPS setup](LOCAL_HTTPS.md).
 - Expand real-network connectivity coverage and validate project-operated or explicitly trusted STUN as described in [connectivity](CONNECTIVITY.md) and [testing](TESTING.md). Cross-network success is not established by local results.

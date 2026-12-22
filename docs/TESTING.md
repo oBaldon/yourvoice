@@ -426,6 +426,8 @@ Always confirm the firewall rules were removed after the test.
 
 ## Milestone 2A Hotfix 3 — persistent signaling recovery
 
+For deterministic server-observed expiry, isolated browser experiments and a manual real-microphone procedure, see [VALIDATION_2A3_SESSION_EXPIRY.md](VALIDATION_2A3_SESSION_EXPIRY.md). The observed unilateral-expiry behavior requires architectural review.
+
 Establish a call, then reject both localhost signaling paths:
 
 ```sh
