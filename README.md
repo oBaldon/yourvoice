@@ -39,7 +39,7 @@ Not implemented yet:
 - multiparty SFU;
 - TURN/YourVoice Relay.
 
-**Security status:** WebRTC DTLS-SRTP protects transport, but Milestone 1B must **not** be presented as YourVoice E2EE. Application-layer E2EE arrives in a later milestone.
+**Security status:** The current project does not yet implement application-layer media E2EE. WebRTC DTLS-SRTP protects transport but must not be presented as YourVoice application E2EE. Application-layer E2EE is planned for a later milestone.
 
 ## Development
 
@@ -96,7 +96,7 @@ apps/
 packages/
   protocol/        Versioned signaling schema/types
   rtc/             Reserved for RTC engine extraction
-  connectivity/    Reserved for connectivity engine extraction
+  connectivity/    Local connectivity classification and analysis helpers
   crypto/          Future media E2EE/key protocol
   identity/        Future device identity/fingerprints
   shared/
@@ -112,7 +112,7 @@ tests/
   load/
 ```
 
-See `docs/ARCHITECTURE.md`, `docs/CONNECTIVITY.md`, `docs/PROTOCOL.md`, `docs/SECURITY.md`, `docs/TESTING.md` and `docs/MILESTONE_2A.md`.
+See [the roadmap](docs/ROADMAP.md), `docs/ARCHITECTURE.md`, `docs/CONNECTIVITY.md`, `docs/PROTOCOL.md`, `docs/SECURITY.md`, `docs/TESTING.md` and `docs/MILESTONE_2A.md`.
 
 
 ## Troubleshooting

@@ -11,7 +11,6 @@ body:
         - "webrtc"
         - "sfu"
         - "connectivity"
-        - "pro"
         - "infra"
         - "web"
         - "server"
@@ -23,7 +22,7 @@ body:
     id: question
     attributes:
       label: Pergunta a responder
-      placeholder: "Ex.: como forçar/diagnosticar Direct vs Relay? Qual política de quotas no Pro?"
+      placeholder: "Ex.: como diagnosticar caminhos diretos em diferentes redes?"
     validations:
       required: true
 

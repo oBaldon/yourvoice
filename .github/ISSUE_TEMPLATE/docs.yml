@@ -7,7 +7,7 @@ body:
     id: goal
     attributes:
       label: Objetivo
-      placeholder: "Ex.: guia Direct vs VPN; como identificar Direct/VPN/Relay no app; troubleshooting de latência."
+      placeholder: "Ex.: guia de diagnósticos de conectividade e troubleshooting de latência."
     validations:
       required: true
 

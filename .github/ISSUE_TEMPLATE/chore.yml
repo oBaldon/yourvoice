@@ -15,7 +15,6 @@ body:
         - "webrtc"
         - "sfu"
         - "connectivity"
-        - "pro"
         - "docs"
     validations:
       required: true

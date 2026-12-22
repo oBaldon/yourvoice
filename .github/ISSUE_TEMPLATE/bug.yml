@@ -11,7 +11,7 @@ body:
       options:
         - "Direct"
         - "VPN/Overlay"
-        - "Relay (Pro)"
+        - "Relay (se aplicável)"
         - "Desconhecido"
     validations:
       required: true
@@ -26,7 +26,6 @@ body:
         - "webrtc"
         - "sfu"
         - "connectivity"
-        - "pro"
         - "infra"
         - "docs"
         - "unknown"
@@ -70,7 +69,7 @@ body:
     id: env
     attributes:
       label: Ambiente
-      description: "Browser/OS, rede/VPN (se houver), commit/versão, logs."
+      description: "Browser/OS, rede/VPN (se houver), commit/versão e logs sem segredos, SDP ou candidatos ICE completos."
       placeholder: |
         Browser:
         OS:

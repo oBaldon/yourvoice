@@ -84,9 +84,7 @@ Reconnect:
 
 Two-PC LAN testing is useful for candidate-path validation, but browser microphone capture requires a secure context. `localhost` qualifies; arbitrary `http://192.168.x.x:5173` normally does not.
 
-Do not disable browser security as the normal product path. A later HTTPS/dev-certificate deployment milestone will make two-PC microphone testing reproducible.
-
-Until then, LAN tests may validate page reachability/signaling separately, while same-PC localhost is the mandatory audio acceptance path.
+Do not disable browser security as the normal product path. An optional local HTTPS/dev-certificate setup is now available; see [LOCAL_HTTPS.md](LOCAL_HTTPS.md). Two-PC microphone/audio acceptance remains pending in the recorded validation. Same-PC localhost remains the baseline audio acceptance path.
 
 ## Pass criteria
 

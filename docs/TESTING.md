@@ -188,7 +188,7 @@ Not a Milestone 1B acceptance gate.
 
 There is intentionally no default STUN/TURN configuration yet. Cross-NAT direct success therefore must not be interpreted as a product connectivity result.
 
-The connectivity milestone will add deliberate STUN configuration and then test:
+Milestone 2A supports explicit STUN configuration; real-network coverage remains to be established for:
 
 - NAT;
 - double NAT;

@@ -8,12 +8,10 @@ body:
     attributes:
       label: Milestone
       options:
-        - "1 — Base executável"
-        - "2 — Sinalização + sala"
-        - "3 — WebRTC Direct baseline"
-        - "4 — SFU forward-only"
-        - "5 — Free (VPN + Diagnóstico)"
-        - "6 — Pro (Relay BR + Release)"
+        - "1A — Rendezvous efêmero"
+        - "1B — WebRTC P2P"
+        - "2A — Connectivity Engine"
+        - "A definir / fora do milestone vigente"
     validations:
       required: true
 
@@ -28,7 +26,6 @@ body:
         - "webrtc"
         - "sfu"
         - "connectivity"
-        - "pro"
         - "docs"
     validations:
       required: true
@@ -92,4 +89,4 @@ body:
     id: notes
     attributes:
       label: Notas / Riscos
-      placeholder: "Ex.: redes que bloqueiam UDP; quando cair em VPN/Relay; trade-offs de latência."
+      placeholder: "Ex.: redes que bloqueiam UDP; limitações de conectividade; trade-offs de latência."
