@@ -1,6 +1,8 @@
-# YourVoice Signaling Protocol v0.3.1
+# YourVoice Signaling Protocol v0.4.0
 
 Status: **experimental / not frozen**
+
+Version 0.4.0 introduces sealed-room resume state and requires coordinated client/server upgrades. Version 0.3.1 clients and servers are not compatible with this policy and must fail the protocol-version check; no mixed-version guarantee is claimed.
 
 Transport: WebSocket `/ws`
 
@@ -8,7 +10,7 @@ Every client message contains:
 
 ```json
 {
-  "protocolVersion": "0.3.1",
+  "protocolVersion": "0.4.0",
   "messageId": "msg_example_001",
   "type": "room.create",
   "payload": {}
@@ -43,6 +45,8 @@ Server:
 - `peer.joined`
 - `peer.left`
 - `room.closed`
+
+After a membership disconnect timeout the room is sealed: `room.join` returns `room_not_found`, even when a slot is free. Existing members can resume within their own grace period. `room.resumed.payload.acceptingJoins` is a boolean indicating whether the invite remains usable; a sealed room does not reopen. After TTL or server restart the old room is absent and its invite remains unusable. This replaces the earlier timeout-slot reuse policy.
 
 The current random room ID is rendezvous possession only. It is not the final cryptographic invite proof.
 
@@ -131,7 +135,7 @@ Rules:
 
 - heartbeat messages carry no room secret, media key, SDP or ICE body;
 - a matching `signal.pong` only proves control-plane liveness;
-- heartbeat timeout must not tear down an already healthy WebRTC media path;
+- heartbeat timeout and `peer.left` with `disconnect_timeout` must not tear down an already healthy WebRTC media path; voluntary leave remains distinct;
 - the client reconnects/resumes signaling independently from media;
 - repeated reconnect attempts for the same interruption must not inflate the reconnect counter or create duplicate peers;
 - clients may keep retrying transport connectivity after signaling becomes unavailable;

@@ -93,6 +93,27 @@ async function state(c) {
 async function membership(c) { const m = await c.eval('window.__diag.membership'); assert.ok(m); return m.join(':'); }
 async function connected(c) { return (await state(c)).peerStates.includes('connected'); }
 async function hasEvent(c,type,value) { return (await state(c)).events.some(e=>e.type===type && (!value || e.reason===value || e.code===value)); }
+async function assertInviteRejected(port, invite) {
+  const roomId = new URL(invite).searchParams.get('room');
+  assert.ok(roomId);
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  try {
+    await new Promise((resolve, reject) => { ws.addEventListener('open',resolve,{once:true}); ws.addEventListener('error',reject,{once:true}); });
+    const response = new Promise((resolve,reject) => {
+      const timer=setTimeout(()=>reject(new Error('join probe timeout')),5000);
+      ws.addEventListener('message', e=>{ clearTimeout(timer); resolve(JSON.parse(e.data)); },{once:true});
+    });
+    ws.send(JSON.stringify({protocolVersion:'0.4.0',messageId:'msg_invite_probe_01',type:'room.join',payload:{roomId}}));
+    const message=await response;
+    assert.equal(message.type,'error');
+    assert.equal(message.payload.code,'room_not_found');
+  } finally { ws.close(); }
+}
+async function assertPacketsContinue(host,guest,label) {
+  const h=await state(host), g=await state(guest);
+  await sleep(800);
+  assert.ok((await state(host)).received>h.received && (await state(guest)).received>g.received, label);
+}
 let debugPort;
 try {
   const rendezvous = createRendezvousServer({buildVersion:'diagnostic', reconnectGraceMs:grace, roomTtlMs:60000, maxPeersPerRoom:2});
@@ -111,7 +132,7 @@ try {
     const host=await page(browser,webPort,await listen(hostProxy.server));
     const guest=await page(browser,webPort,await listen(guestProxy.server));
     console.log('Two test tabs opened in an isolated Chrome profile. First tab: host; second tab: guest.');
-    console.log('Commands: host off | host on | guest off | guest on | status | quit');
+    console.log('Commands: host off | host on | guest off | guest on | status | probe | host fail | guest fail | quit');
     console.log('Use the UI to create/join; grant microphones. Status contains no room IDs, tokens, SDP or candidate bodies.');
     for await (const line of createInterface({input:process.stdin, crlfDelay:Infinity})) {
       const command=line.trim();
@@ -120,9 +141,11 @@ try {
       else if(command==='host on') hostProxy.unblock();
       else if(command==='guest off') guestProxy.block();
       else if(command==='guest on') guestProxy.unblock();
+      else if(command==='probe') { try { const invite=await host.eval("document.querySelector('#invite').value"); await assertInviteRejected(rvPort,invite); console.log('Old invite rejected'); } catch { console.log('Old invite rejection not confirmed'); } }
+      else if(command==='host fail' || command==='guest fail') { const target=command.startsWith('host')?host:guest; await target.eval("(() => { const p=window.__diag.peers.find(p=>p.connectionState==='connected'); if(!p) throw new Error('No connected peer'); Object.defineProperty(p,'connectionState',{configurable:true,get:()=> 'failed'}); p.dispatchEvent(new Event('connectionstatechange')); })()"); console.log('Simulated failure event; underlying network was not interrupted'); }
       else if(command==='status') { const hm=await host.eval('window.__diag.membership'), gm=await guest.eval('window.__diag.membership'); console.log(JSON.stringify({host:await state(host),guest:await state(guest),serverRemoved:{host:hm ? removals.has(hm.join(':')) : false,guest:gm ? removals.has(gm.join(':')) : false}})); }
       else { console.log('Unknown command'); continue; }
-      if(command!=='status') console.log(`Applied: ${command}`);
+      if(!['status','probe','host fail','guest fail'].includes(command)) console.log(`Applied: ${command}`);
     }
     hostProxy.block(); guestProxy.block();
   } else {
@@ -145,25 +168,58 @@ try {
       assert.ok((await state(host)).peerStates.includes('connected')); assert.ok((await state(guest)).peerStates.includes('connected'));
       assert.equal((await state(host)).events.some(e=>e.type==='peer.left'),false);
       assert.equal(removals.has(guestMembership),false, `${name}: membership was not removed`);
-    } else if(kind==='leave') {
-      await guest.eval("document.querySelector('#close').click()");
-      await waitFor(()=>hasEvent(host,'peer.left','leave'), `${name}: leave event`);
-      assert.ok(!(await state(host)).peerStates.includes('connected'));
-    } else if(kind==='guest' || kind==='host') {
-      const isolated=kind==='guest'?guest:host, other=kind==='guest'?host:guest, p=kind==='guest'?guestProxy:hostProxy;
+    } else if(kind==='staggered') {
+      hostProxy.block();
+      await sleep(1900);
+      guestProxy.block();
+      await waitFor(()=>removals.has(hostMembership), `${name}: host server removal`);
+      assert.equal(removals.has(guestMembership),false, `${name}: guest still resumable`);
+      await assertInviteRejected(rvPort, invite);
+      guestProxy.unblock();
+      await waitFor(()=>hasEvent(guest,'room.resumed'), `${name}: guest resumes`);
+      assert.match((await state(guest)).status, /automatic recovery unavailable/);
+      hostProxy.unblock();
+      await waitFor(()=>hasEvent(host,'error','resume_rejected'), `${name}: host resume rejected`);
+      await assertPacketsContinue(host,guest,`${name}: audio continues`);
+    } else if(kind==='leave' || kind==='host-close') {
+      const closer=kind==='leave'?guest:host, remaining=kind==='leave'?host:guest;
+      await closer.eval("document.querySelector('#close').click()");
+      await waitFor(()=>kind==='leave' ? hasEvent(remaining,'peer.left','leave') : hasEvent(remaining,'room.closed'), `${name}: voluntary event`);
+      assert.ok(!(await state(remaining)).peerStates.includes('connected'));
+    } else if(kind==='guest' || kind==='host' || kind==='failure') {
+      const guestExpires=kind!=='host';
+      const isolated=guestExpires?guest:host, other=guestExpires?host:guest, p=guestExpires?guestProxy:hostProxy;
       p.block();
       await sleep(700);
       assert.ok((await state(host)).received>beforeHost.received && (await state(guest)).received>beforeGuest.received, `${name}: audio packets continued during signaling outage`);
-      await waitFor(()=>removals.has(kind==='guest'?guestMembership:hostMembership), `${name}: server removal`);
+      await waitFor(()=>removals.has(guestExpires?guestMembership:hostMembership), `${name}: server removal`);
       try { await waitFor(()=>hasEvent(other,'peer.left','disconnect_timeout'), `${name}: server expiry`); } catch (error) { console.error(JSON.stringify({host:await state(host),guest:await state(guest)})); throw error; }
-      await waitFor(async()=> !(await state(other)).peerStates.includes('connected'), `${name}: peer closed`);
+      assert.ok((await state(other)).peerStates.includes('connected'), `${name}: peer retained`);
+      await assertInviteRejected(rvPort, invite);
+      await assertPacketsContinue(host,guest,`${name}: audio continues after expiry`);
+      if(kind==='guest') {
+        await other.eval("(() => { const s=window.__diag.sockets.find(s=>s.readyState===1); s.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({protocolVersion:'0.4.0',messageId:'msg_simulated_ttl',type:'room.closed',payload:{roomId:window.__diag.membership[0],reason:'expired'}})})); })()");
+        await assertPacketsContinue(host,guest,`${name}: audio continues after simulated room TTL event`);
+      }
       p.unblock();
       await waitFor(()=>hasEvent(isolated,'error','resume_rejected'), `${name}: rejected resume`);
-      assert.equal((await state(isolated)).sent.filter(t=>t==='room.join').length,kind==='guest'?1:0);
+      assert.equal((await state(isolated)).sent.filter(t=>t==='room.join').length,guestExpires?1:0);
+      await assertPacketsContinue(host,guest,`${name}: audio continues after rejected resume`);
+      assert.match((await state(other)).status, /automatic recovery unavailable/);
+      assert.match((await state(isolated)).status, /automatic recovery unavailable/);
+      if(kind==='failure') {
+        await host.eval("(() => { const p=window.__diag.peers.find(p=>p.connectionState==='connected'); Object.defineProperty(p,'connectionState',{configurable:true,get:()=> 'failed'}); p.dispatchEvent(new Event('connectionstatechange')); })()");
+        assert.match((await state(host)).status, /Media failed; automatic recovery unavailable/);
+        await host.eval("document.querySelector('#close').click()");
+        await waitFor(async()=> (await state(host)).status==='Closed', `${name}: user closes`);
+        await host.eval("document.querySelector('#create').click()");
+        await waitFor(async()=> (await state(host)).events.filter(e=>e.type==='room.created').length===2, `${name}: user creates a fresh session`);
+      }
     } else {
       hostProxy.block(); guestProxy.block();
       // Observe actual removals on the server; elapsed time alone is not proof.
       await waitFor(()=>removals.has(hostMembership) && removals.has(guestMembership), `${name}: both server removals`);
+      await assertInviteRejected(rvPort, invite);
       hostProxy.unblock(); guestProxy.unblock();
       await waitFor(async()=>await hasEvent(host,'error','resume_rejected') && await hasEvent(guest,'error','resume_rejected'), `${name}: both resumes rejected`);
       assert.equal((await state(host)).sent.filter(t=>t==='room.join').length,0);
@@ -174,13 +230,18 @@ try {
     await sleep(600);
     const h=await state(host), g=await state(guest);
     assert.ok(h.openSockets<=1 && g.openSockets<=1, `${name}: no duplicate open signaling sockets at snapshot`);
+    assert.ok(h.peerStates.filter(s=>s==='connected').length<=1 && g.peerStates.filter(s=>s==='connected').length<=1, `${name}: no duplicate connected peers at snapshot`);
+    if (['short','guest','host','both','staggered'].includes(kind)) {
+      assert.equal(h.peerStates.length,beforeHost.peerStates.length,`${name}: no host peer reconstruction`);
+      assert.equal(g.peerStates.length,beforeGuest.peerStates.length,`${name}: no guest peer reconstruction`);
+    }
     assert.equal(h.sent.filter(t=>t==='room.join').length,0, `${name}: no host auto-join`);
     assert.equal(g.sent.filter(t=>t==='room.join').length,1, `${name}: no extra guest join`);
     console.log(JSON.stringify({scenario:name,before:{hostPackets:beforeHost.received,guestPackets:beforeGuest.received},host:h,guest:g}));
     host.close(); guest.close(); hostProxy.block(); guestProxy.block();
     await browser.call('Target.closeTarget',{targetId:host.targetId}); await browser.call('Target.closeTarget',{targetId:guest.targetId});
   }
-  for (const [name,kind] of [['short','short'],['guest-expired','guest'],['host-expired','host'],['both-expired','both'],['voluntary-leave','leave']]) await scenario(name,kind);
+  for (const [name,kind] of [['short','short'],['guest-expired','guest'],['host-expired','host'],['both-expired','both'],['staggered-expiry','staggered'],['voluntary-leave','leave'],['voluntary-host-close','host-close'],['media-failure','failure']]) await scenario(name,kind);
   }
 } finally {
   for(const c of clients) c.close();

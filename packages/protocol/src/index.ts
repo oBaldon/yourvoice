@@ -1,4 +1,4 @@
-export const PROTOCOL_VERSION = "0.3.1" as const;
+export const PROTOCOL_VERSION = "0.4.0" as const;
 
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
@@ -147,7 +147,7 @@ export type RoomJoinedEvent = EnvelopeBase<
 >;
 export type RoomResumedEvent = EnvelopeBase<
   "room.resumed",
-  SessionPayload & { readonly peers: readonly PeerDescriptor[] }
+  SessionPayload & { readonly peers: readonly PeerDescriptor[]; readonly acceptingJoins: boolean }
 >;
 export type PeerJoinedEvent = EnvelopeBase<
   "peer.joined",

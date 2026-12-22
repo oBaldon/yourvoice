@@ -210,10 +210,13 @@ export function createRendezvousServer(
       const room = roomStore.getRoom(roomId);
       const peer = room?.peers.get(peerId);
 
-      if (peer === undefined || peer.connected) {
+      if (room === undefined || peer === undefined || peer.connected) {
         return;
       }
 
+      // Seal the invite before freeing the slot; existing memberships can
+      // still resume within their own grace periods.
+      room.acceptingJoins = false;
       roomStore.removePeer(roomId, peerId);
 
       broadcastToRoom(roomId, {
@@ -504,6 +507,7 @@ export function createRendezvousServer(
                   sessionToken: peer.sessionToken,
                   expiresAt: new Date(room.expiresAt).toISOString(),
                   peers: peerDescriptors(room),
+                  acceptingJoins: room.acceptingJoins,
                 },
               });
               return;

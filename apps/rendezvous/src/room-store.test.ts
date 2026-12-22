@@ -84,3 +84,15 @@ test("resume requires the exact session token", () => {
     assert.equal(resumed.peer.disconnectedAt, null);
   }
 });
+
+test("sealed room rejects joins while existing members may resume", () => {
+  const store = new RoomStore({ roomTtlMs: 10_000, maxRooms: 10, maxPeersPerRoom: 2 });
+  const created = store.createRoom();
+  assert.ok(created);
+  const guest = store.joinRoom(created.room.roomId);
+  assert.ok(guest.ok);
+  store.markDisconnected(created.room.roomId, guest.peer.peerId);
+  created.room.acceptingJoins = false;
+  assert.deepEqual(store.joinRoom(created.room.roomId), { ok: false, reason: "room_not_found" });
+  assert.equal(store.resumePeer(created.room.roomId, guest.peer.peerId, guest.peer.sessionToken).ok, true);
+});

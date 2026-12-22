@@ -13,6 +13,7 @@ export interface RoomRecord {
   readonly createdAt: number;
   readonly expiresAt: number;
   readonly peers: Map<string, PeerRecord>;
+  acceptingJoins: boolean;
 }
 
 export type JoinResult =
@@ -74,6 +75,7 @@ export class RoomStore {
       createdAt: now,
       expiresAt: now + this.#roomTtlMs,
       peers: new Map([[host.peerId, host]]),
+      acceptingJoins: true,
     };
 
     this.#rooms.set(room.roomId, room);
@@ -83,7 +85,7 @@ export class RoomStore {
   joinRoom(roomId: string): JoinResult {
     const room = this.getRoom(roomId);
 
-    if (room === undefined) {
+    if (room === undefined || !room.acceptingJoins) {
       return { ok: false, reason: "room_not_found" };
     }
 

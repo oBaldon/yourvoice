@@ -14,7 +14,7 @@ Implemented:
 
 - browser client at `http://localhost:5173`;
 - ephemeral room create/join over WebSocket;
-- signaling protocol `0.3.1`;
+- signaling protocol `0.4.0`;
 - targeted `rtc.offer`, `rtc.answer` and `ice.candidate` relay;
 - WebRTC 1:1 P2P audio;
 - mute and hold-to-talk;

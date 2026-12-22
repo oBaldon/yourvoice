@@ -17,3 +17,4 @@ When replacing a decision, identify its successor and mark the earlier record `S
 ## Records
 
 - [0001 — Direct-first 1:1 media and separate signaling](0001-direct-first-media.md).
+- [0002 — Signaling membership expiry and media continuity](0002-signaling-expiry-media.md).

@@ -322,7 +322,7 @@ Expected during the grace period:
 room_full: Previous participant is reconnecting; retry in a few seconds
 ```
 
-After the grace period expires, a new join may succeed.
+After the server removes the disconnected member, the invite is sealed and a new join is rejected. Use a new room for a new participant.
 
 ### Signaling outage on a dual-stack localhost
 
@@ -426,7 +426,7 @@ Always confirm the firewall rules were removed after the test.
 
 ## Milestone 2A Hotfix 3 — persistent signaling recovery
 
-For deterministic server-observed expiry, isolated browser experiments and a manual real-microphone procedure, see [VALIDATION_2A3_SESSION_EXPIRY.md](VALIDATION_2A3_SESSION_EXPIRY.md). The observed unilateral-expiry behavior requires architectural review.
+For the current policy and manual acceptance procedure, see [SESSION_EXPIRY_ACCEPTANCE.md](SESSION_EXPIRY_ACCEPTANCE.md). The pre-change [diagnostic](VALIDATION_2A3_SESSION_EXPIRY.md) is historical evidence.
 
 Establish a call, then reject both localhost signaling paths:
 
@@ -456,8 +456,9 @@ Two valid outcomes exist:
    client must not silently create a fresh unauthenticated membership.
 
 For a deterministic successful-resume test, keep the outage shorter than the
-server reconnect grace. For a deterministic expired-session test, keep the
-server-visible disconnect beyond the grace period.
+server reconnect grace. For a deterministic expired-session test, confirm the
+server actually removed the membership; elapsed packet-block time alone is not
+sufficient. Use the harness in [SESSION_EXPIRY_ACCEPTANCE.md](SESSION_EXPIRY_ACCEPTANCE.md).
 
 The reconnect loop must never create simultaneous WebSockets, duplicate peers,
 or duplicate remote audio.

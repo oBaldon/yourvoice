@@ -1,5 +1,7 @@
 # Milestone 2A.3 — Deterministic signaling membership expiry
 
+> Historical evidence for revision `3bf733f`: the policy has since changed. The current harness and acceptance instructions are described in [SESSION_EXPIRY_ACCEPTANCE.md](SESSION_EXPIRY_ACCEPTANCE.md); running the current harness no longer reproduces the old expected outcomes below.
+
 ## Scope and baseline
 
 Diagnostic of application revision `3bf733f72d95093b0abb73896d7358fc7e7259a7` with the accompanying test harness. No application behavior or membership policy was changed. The experiment used Chrome 159.0.8154.112, Node.js 24.24.0, two browser tabs with fake microphone devices, an isolated rendezvous process in the test harness, and separate local TCP signaling proxies. The test grace period was 3 seconds; normal configuration defaults to 15 seconds. Audio packet counters establish synthetic RTP reception, not audible speech quality.

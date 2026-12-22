@@ -66,6 +66,7 @@ let muted = false;
 let pttHeld = false;
 let statsTimer: number | null = null;
 let iceRestartInFlight = false;
+let recoveryUnavailable = false;
 const pendingIce: Array<RTCIceCandidateInit | null> = [];
 const gatheredCandidates: CandidateObservation[] = [];
 const SIGNALING_HEARTBEAT_INTERVAL_MS = 3_000;
@@ -84,6 +85,16 @@ function setState(state: UiState, detail?: string): void {
   }[state];
 
   statusText.dataset.state = state;
+}
+
+function showRecoveryUnavailable(): void {
+  if (pc?.connectionState === "failed" || pc?.iceConnectionState === "failed") {
+    setState("error", "Media failed; automatic recovery unavailable. Close and start a new session.");
+  } else if (pc?.connectionState === "connected") {
+    setState("connected", "Media connected; automatic recovery unavailable");
+  } else {
+    setState("reconnecting", "Signaling membership expired; automatic recovery unavailable. Close and start a new session if media fails.");
+  }
 }
 
 function wsUrl(): string {
@@ -430,23 +441,29 @@ async function ensurePeerConnection(): Promise<RTCPeerConnection> {
     switch (connection.connectionState) {
       case "connected":
         iceRestartInFlight = false;
-        setState("connected");
+        setState("connected", recoveryUnavailable ? "Media connected; automatic recovery unavailable" : undefined);
         securityText.textContent = "WebRTC transport connected • Application E2EE not yet implemented";
         startStats();
         break;
       case "connecting":
       case "new":
-        setState("connecting");
+        setState("connecting", recoveryUnavailable ? "Media connecting; automatic recovery unavailable" : undefined);
         break;
       case "failed":
-        setState("reconnecting", "Media path failed; restarting ICE");
-        requestIceRestart();
+        if (recoveryUnavailable) {
+          setState("error", "Media failed; automatic recovery unavailable. Close and start a new session.");
+        } else if (websocket?.readyState !== WebSocket.OPEN) {
+          setState("reconnecting", "Media failed; signaling unavailable. Waiting for signaling, or close and start a new session.");
+        } else {
+          setState("reconnecting", "Media path failed; restarting ICE");
+          requestIceRestart();
+        }
         break;
       case "closed":
         setState("closed");
         break;
       case "disconnected":
-        setState("reconnecting", "Media path temporarily disconnected");
+        setState("reconnecting", recoveryUnavailable ? "Media disconnected; automatic recovery unavailable. Close and start a new session if it fails." : "Media path temporarily disconnected");
         break;
     }
   });
@@ -463,6 +480,7 @@ async function ensurePeerConnection(): Promise<RTCPeerConnection> {
 function requestIceRestart(): void {
   if (
     role !== "host" ||
+    recoveryUnavailable ||
     pc === null ||
     iceRestartInFlight ||
     websocket?.readyState !== WebSocket.OPEN
@@ -567,9 +585,11 @@ async function handleServerMessage(message: ServerMessage): Promise<void> {
       pendingResumeMessageId = null;
       reconnectAttempt = 0;
       signalingObserver.markConnected();
+      if (!message.payload.acceptingJoins) recoveryUnavailable = true;
       session = message.payload;
       remotePeerId = message.payload.peers.find((peer) => peer.peerId !== session?.peerId && peer.connected)?.peerId ?? remotePeerId;
-      setState(pc?.connectionState === "connected" ? "connected" : "connecting");
+      if (recoveryUnavailable) showRecoveryUnavailable();
+      else setState(pc?.connectionState === "connected" ? "connected" : "connecting");
       if (pc?.iceConnectionState === "failed") requestIceRestart();
       return;
 
@@ -582,6 +602,11 @@ async function handleServerMessage(message: ServerMessage): Promise<void> {
 
     case "peer.left":
       if (message.payload.peerId === remotePeerId) {
+        if (message.payload.reason === "disconnect_timeout") {
+          recoveryUnavailable = true;
+          showRecoveryUnavailable();
+          return;
+        }
         remotePeerId = null;
         closePeerConnection();
         setState("waiting", "Peer left");
@@ -603,6 +628,10 @@ async function handleServerMessage(message: ServerMessage): Promise<void> {
       return;
 
     case "room.closed":
+      if (message.payload.reason === "expired" && recoveryUnavailable) {
+        showRecoveryUnavailable();
+        return;
+      }
       resetRoom("Room closed");
       return;
 
@@ -620,16 +649,12 @@ async function handleServerMessage(message: ServerMessage): Promise<void> {
       ) {
         pendingResumeMessageId = null;
         signalingObserver.markSessionExpired();
+        recoveryUnavailable = true;
         if (reconnectTimer !== null) {
           window.clearTimeout(reconnectTimer);
           reconnectTimer = null;
         }
-        setState(
-          "reconnecting",
-          pc?.connectionState === "connected"
-            ? "Signaling session expired; voice may continue"
-            : "Signaling session expired",
-        );
+        showRecoveryUnavailable();
         return;
       }
       setState("error", `${message.payload.code}: ${message.payload.message}`);
@@ -671,6 +696,7 @@ function resetRoom(reason: string): void {
   signalingObserver.reset();
   reconnectAttempt = 0;
   pendingResumeMessageId = null;
+  recoveryUnavailable = false;
   closePeerConnection();
   for (const track of localStream?.getTracks() ?? []) track.stop();
   localStream = null;

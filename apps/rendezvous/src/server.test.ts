@@ -461,7 +461,7 @@ test("room full during reconnect grace explains that a previous participant may 
 });
 
 
-test("expired guest cannot resume and a fresh guest can use the released slot", async () => {
+test("expired guest cannot resume and the invite rejects a fresh guest", async () => {
   const host = await connect();
   const guest = await connect();
   const replacement = await connect();
@@ -497,19 +497,49 @@ test("expired guest cannot resume and a fresh guest can use the released slot", 
     assert.equal(rejected.type, "error");
     if (rejected.type === "error") assert.equal(rejected.payload.code, "resume_rejected");
 
-    const hostSawReplacement = nextMessage(host);
     send(replacement, "msg_expiry_join02", "room.join", { roomId: created.payload.roomId });
     const newGuest = await nextMessage(replacement);
-    assert.equal(newGuest.type, "room.joined");
-    if (newGuest.type === "room.joined") {
-      assert.notEqual(newGuest.payload.peerId, joined.payload.peerId);
-      assert.equal(newGuest.payload.peers.length, 2);
-    }
-    assert.equal((await hostSawReplacement).type, "peer.joined");
+    assert.equal(newGuest.type, "error");
+    if (newGuest.type === "error") assert.equal(newGuest.payload.code, "room_not_found");
   } finally {
     host.close();
     guest.close();
     replacement.close();
+  }
+});
+
+test("remaining member resumes with sealed invite state", async () => {
+  const host = await connect();
+  const guest = await connect();
+  const resumedSocket = await connect();
+  try {
+    send(host, "msg_sealed_create", "room.create", {});
+    const created = await nextMessage(host);
+    assert.equal(created.type, "room.created");
+    if (created.type !== "room.created") return;
+    const hostSawJoin = nextMessage(host);
+    send(guest, "msg_sealed_join01", "room.join", { roomId: created.payload.roomId });
+    assert.equal((await nextMessage(guest)).type, "room.joined");
+    await hostSawJoin;
+    const hostSawDeparture = nextMessage(host);
+    guest.close();
+    const departure = await hostSawDeparture;
+    assert.equal(departure.type, "peer.left");
+    if (departure.type === "peer.left") assert.equal(departure.payload.reason, "disconnect_timeout");
+    host.close();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    send(resumedSocket, "msg_sealed_resume", "room.resume", {
+      roomId: created.payload.roomId,
+      peerId: created.payload.peerId,
+      sessionToken: created.payload.sessionToken,
+    });
+    const response = await nextMessage(resumedSocket);
+    assert.equal(response.type, "room.resumed");
+    if (response.type === "room.resumed") assert.equal(response.payload.acceptingJoins, false);
+  } finally {
+    host.close();
+    guest.close();
+    resumedSocket.close();
   }
 });
 

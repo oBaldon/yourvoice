@@ -48,11 +48,11 @@ TURN/YourVoice Relay remains a future fallback.
 Signaling and media are separate failure domains.
 
 - WebSocket loss triggers persistent reconnect with capped backoff and `room.resume`; an expired membership stops resume attempts without intentionally closing healthy media.
-- An established P2P media path may continue while signaling is unavailable.
-- Host-side ICE failure triggers `restartIce()` and renegotiation.
+- An established P2P media path is preserved when either membership expires; the invite is sealed against further joins. Existing members may resume within their own grace period. A resumed member is informed when the invite is sealed.
+- Host-side ICE failure triggers `restartIce()` and renegotiation when recovery remains available. After membership expiry, definitive media failure prompts the user to close and start a new session.
 - Reconnect must not intentionally create duplicate peer connections.
 
-This is an initial implementation, not the final reconnect state machine.
+Voluntary departure still closes media. A sealed signaling room reaching its TTL does not itself terminate preserved media. Connection state alone does not prove audio delivery. This is an initial implementation, not the final reconnect state machine; see [ADR 0002](adr/0002-signaling-expiry-media.md).
 
 ## Connectivity engine
 

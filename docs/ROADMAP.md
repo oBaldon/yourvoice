@@ -16,7 +16,7 @@ This roadmap indexes the repository's documented plans and evidence. Implementat
 
 Outstanding work includes:
 
-- Review the [deterministic session-expiry diagnostic](VALIDATION_2A3_SESSION_EXPIRY.md): synthetic-media tests reproduced remote peer closure after unilateral expiry and confirmed continued packets after bilateral expiry. Decide the intended policy and complete real-audio acceptance; avoid silently creating a fresh membership.
+- Complete Douglas’s real-audio manual acceptance of the [2A.3 candidate](SESSION_EXPIRY_ACCEPTANCE.md). [ADR 0002](adr/0002-signaling-expiry-media.md) records the approved policy; the earlier [diagnostic](VALIDATION_2A3_SESSION_EXPIRY.md) remains historical evidence.
 - Repeat the intermittent-echo scenario with isolated audio devices/headphones; its cause remains undetermined.
 - Validate two-PC microphone/audio over the optional [local HTTPS setup](LOCAL_HTTPS.md).
 - Expand real-network connectivity coverage and validate project-operated or explicitly trusted STUN as described in [connectivity](CONNECTIVITY.md) and [testing](TESTING.md). Cross-network success is not established by local results.

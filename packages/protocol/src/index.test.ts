@@ -62,6 +62,17 @@ test("rejects unsupported protocol versions", () => {
   });
 });
 
+test("rejects 0.3.1 clients under the sealed-room policy", () => {
+  const result = parseClientMessage({
+    protocolVersion: "0.3.1",
+    messageId: "msg_old_version01",
+    type: "room.create",
+    payload: {},
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.code, "unsupported_protocol");
+});
+
 test("rejects unknown payload fields", () => {
   assert.equal(parseClientMessage({
     protocolVersion: PROTOCOL_VERSION,

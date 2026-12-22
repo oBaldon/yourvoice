@@ -115,3 +115,10 @@ Delivered:
   room ID is not the final authenticated cryptographic rejoin mechanism.
 
 No environment variables changed.
+
+
+## 2A.3 candidate — signaling expiry and media independence
+
+The approved policy in [ADR 0002](adr/0002-signaling-expiry-media.md) preserves existing media on membership timeout, seals the invite against new joins, allows remaining valid memberships to resume and forbids automatic rejoin after rejection. A sealed room's TTL must not close an already preserved media path. Voluntary leave remains distinct. A failed media path with no recovery available requires the user to close and start a new session.
+
+The automated and interactive procedures are in [SESSION_EXPIRY_ACCEPTANCE.md](SESSION_EXPIRY_ACCEPTANCE.md). This is an implementation candidate; Douglas's real-audio manual acceptance remains pending. The [previous diagnostic](VALIDATION_2A3_SESSION_EXPIRY.md) is historical evidence, not a description of the new policy.
